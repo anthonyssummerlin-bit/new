@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
 # PAAT (Policy Automation and Analysis Tool) server installer.
-# For Palo Alto Networks PAN-OS firewalls and Panorama. Supports AlmaLinux 9, Fedora 45, RHEL 9, Rocky Linux 9 and Ubuntu 22.04/24.04.
+# For Palo Alto Networks PAN-OS firewalls and Panorama. Supports AlmaLinux 9, Fedora 45, RHEL 9, Rocky Linux 9/10 and Ubuntu 22.04/24.04.
 #
 #   sudo ./install.sh                 install or re-run (idempotent; asks for the first admin password)
 #   sudo ./install.sh --tls           same, with nginx on HTTPS and a self-signed certificate
@@ -29,7 +29,7 @@ ADMIN_PW_FILE="" ADMIN_SET="" OPEN_FW=0 SKIP_NODE=0 NODE_MAJOR=22 TLS_CERT="" TL
 
 usage() {
   cat <<'USAGE'
-PAAT installer (Policy Automation and Analysis Tool), for AlmaLinux 9, Fedora 45, RHEL 9, Rocky Linux 9 and Ubuntu 22.04/24.04.
+PAAT installer (Policy Automation and Analysis Tool), for AlmaLinux 9, Fedora 45, RHEL 9, Rocky Linux 9/10 and Ubuntu 22.04/24.04.
 
 Usage: sudo ./install.sh [options]
 
@@ -104,12 +104,12 @@ OS_ID="${ID:-}"; OS_LIKE="${ID_LIKE:-}"; OS_VER="${VERSION_ID:-}"
 case " $OS_ID $OS_LIKE " in
   *" ubuntu "*|*" debian "*) FAMILY=debian ;;
   *" rhel "*|*" rocky "*|*" almalinux "*|*" centos "*|*" fedora "*) FAMILY=rhel ;;
-  *) die "unsupported OS '$OS_ID $OS_VER' (supported: Ubuntu 22.04/24.04, RHEL/Rocky/Alma 9)" ;;
+  *) die "unsupported OS '$OS_ID $OS_VER' (supported: Ubuntu 22.04/24.04, RHEL/Rocky/Alma 9/10)" ;;
 esac
 case "$OS_ID:$OS_VER" in
   ubuntu:22.04|ubuntu:24.04) ;;
-  rhel:9*|rocky:9*|almalinux:9*|fedora:45) ;;
-  *) warn "$OS_ID $OS_VER is not a tested release; continuing (tested: AlmaLinux 9, Fedora 45, RHEL 9, Rocky Linux 9, Ubuntu 22.04/24.04)" ;;
+  rhel:9*|rocky:9*|almalinux:9*|rhel:10*|rocky:10*|almalinux:10*|fedora:45) ;;
+  *) warn "$OS_ID $OS_VER is not a tested release; continuing (tested: AlmaLinux 9, Fedora 45, RHEL 9, Rocky Linux 9/10, Ubuntu 22.04/24.04)" ;;
 esac
 
 # Saved choices from an earlier run win over defaults (so --upgrade keeps TLS/ports); flags win over both.
@@ -130,6 +130,7 @@ if [ -n "$TLS_CERT$TLS_KEY" ]; then
   [ -r "$TLS_CERT" ] && [ -r "$TLS_KEY" ] || die "--tls-cert and --tls-key must both be readable files"
 fi
 
+port_is_http_t() { command -v semanage >/dev/null || return 1; semanage port -l 2>/dev/null | awk '$1=="http_port_t" && $2=="tcp"' | tr -s ', ' '\n' | grep -qx "$1"; }
 nginx_site() { if [ "$FAMILY" = debian ]; then echo /etc/nginx/sites-available/paat; else echo /etc/nginx/conf.d/paat.conf; fi; }
 
 # ------------------------------------------------------------------ uninstall
@@ -149,6 +150,9 @@ if [ "$MODE" = uninstall ]; then
   fi
   rm -rf "$APP_ROOT" /usr/local/bin/paat /usr/bin/paat; ok "removed $APP_ROOT and the paat command"
   if [ "$PURGE" -eq 1 ]; then
+    if [ -r "$ETC/selinux-ports" ] && command -v semanage >/dev/null; then
+      for p in $(sort -u "$ETC/selinux-ports"); do semanage port -d -t http_port_t -p tcp "$p" 2>/dev/null && ok "SELinux: removed the http_port_t label from tcp/$p"; done
+    fi
     rm -rf "$ETC" "$VAR" /etc/paat-tls; ok "removed $ETC, $VAR and /etc/paat-tls (users, config, data, certificate)"
     if id "$PAAT_USER" >/dev/null 2>&1; then userdel "$PAAT_USER" 2>/dev/null || true; ok "removed user $PAAT_USER"; fi
   else
@@ -449,14 +453,28 @@ if [ "$NGINX" -eq 1 ]; then
     # RHEL's nginx.conf has a built-in port-80 server; conf.d is read first, so PAAT answers by IP as well.
     if command -v getenforce >/dev/null && [ "$(getenforce)" = Enforcing ]; then
       setsebool -P httpd_can_network_connect 1 && ok "SELinux: allowed nginx to reach 127.0.0.1:$APP_PORT"
-      if command -v semanage >/dev/null; then
-        for p in "$HTTP_PORT" "$HTTPS_PORT"; do semanage port -a -t http_port_t -p tcp "$p" 2>/dev/null || true; done
+      # nginx may only bind ports labelled http_port_t (80, 443, 8008, 8009, 8443, ...). A custom port such as 18085
+      # needs a label, and semanage lives in policycoreutils-python-utils, which minimal Rocky/RHEL images lack.
+      need_ports=(); for p in "$HTTP_PORT" "$HTTPS_PORT"; do port_is_http_t "$p" || need_ports+=("$p"); done
+      if [ ${#need_ports[@]} -gt 0 ] && ! command -v semanage >/dev/null; then
+        say "Installing policycoreutils-python-utils (semanage) to label port(s) ${need_ports[*]} for nginx"
+        dnf install -y -q policycoreutils-python-utils >/dev/null 2>&1 || warn "could not install policycoreutils-python-utils"
       fi
+      if command -v semanage >/dev/null; then
+        for p in "${need_ports[@]}"; do
+          port_is_http_t "$p" && continue
+          semanage port -a -t http_port_t -p tcp "$p" 2>/dev/null || semanage port -m -t http_port_t -p tcp "$p" 2>/dev/null || true
+          if port_is_http_t "$p"; then ok "SELinux: labelled tcp/$p as http_port_t for nginx"; echo "$p" >> "$ETC/selinux-ports"
+          else warn "SELinux: could not label tcp/$p for nginx; nginx will fail to bind it (semanage port -a -t http_port_t -p tcp $p)"; fi
+        done
+      elif [ ${#need_ports[@]} -gt 0 ]; then warn "SELinux: semanage missing; nginx cannot bind port(s) ${need_ports[*]}"; fi
     fi
   fi
   nginx -t >/dev/null 2>&1 || { nginx -t; die "nginx config test failed (see above)"; }
-  systemctl enable --now nginx >/dev/null 2>&1
-  systemctl reload nginx
+  if ! { systemctl enable --now nginx >/dev/null 2>&1 && systemctl reload nginx; }; then
+    journalctl -u nginx -n 10 --no-pager >&2 || true
+    die "nginx did not start on port $WEB_PORT (port already in use, or SELinux blocked the bind; see the log above)"
+  fi
   ok "nginx: $SCHEME on port $WEB_PORT -> 127.0.0.1:$APP_PORT ($site)"
 fi
 

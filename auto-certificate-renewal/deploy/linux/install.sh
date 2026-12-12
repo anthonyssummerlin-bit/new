@@ -21,7 +21,12 @@ say() { printf 'acr-install: %s\n' "$*"; }
 if [ "$UNINSTALL" = 1 ]; then
   if [ "$SYSTEMD" = 1 ] && command -v systemctl >/dev/null; then systemctl disable --now acr.service 2>/dev/null || true; rm -f /etc/systemd/system/acr.service; systemctl daemon-reload; fi
   rm -rf "$PREFIX"; rm -f /usr/local/bin/acr 2>/dev/null || true
-  if [ "$PURGE" = 1 ]; then rm -rf "$DATA" "$ETC"; say "removed code, data and settings"; else say "removed code; kept $DATA and $ETC (use --purge to delete)"; fi
+  if [ "$PURGE" = 1 ]; then rm -rf "$DATA" "$ETC"; say "removed code, data and settings"
+    # --purge also removes the service account this installer created (system installs only)
+    if [ "$USER_MODE" = 0 ] && id "$SVC_USER" >/dev/null 2>&1 && ! pgrep -u "$SVC_USER" >/dev/null 2>&1; then
+      userdel "$SVC_USER" 2>/dev/null && say "removed system user $SVC_USER" || true
+    fi
+  else say "removed code; kept $DATA and $ETC (use --purge to delete)"; fi
   exit 0
 fi
 

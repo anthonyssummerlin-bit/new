@@ -117,7 +117,23 @@ for f in LICENSE NOTICE THIRD_PARTY_LICENSES SECURITY.md; do
 done
 mkdir -p "$APP/install"
 cp "$SRC/install/LEGAL_NOTICE.txt" "$APP/install/LEGAL_NOTICE.txt" 2>/dev/null || true
-[ -x "$APP/.venv/bin/pip" ] || python3 -m venv "$APP/.venv"
+# ---- Python 3.10+ for the venv (RHEL / Rocky / Alma 9 ship python3 3.9: use the side-by-side python3.12 / 3.11) ----
+py_ok() { command -v "$1" >/dev/null 2>&1 && "$1" -c 'import sys, venv, ensurepip; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1; }
+pick_py() { for c in ${MMIT_PYTHON:-} python3.13 python3.12 python3.11 python3.10 python3; do py_ok "$c" && { command -v "$c"; return 0; }; done; return 1; }
+PY="$(pick_py || true)"
+if [ -z "$PY" ] && [ "$PM" = dnf ]; then
+  for c in python3.12 python3.11; do
+    if dnf install -y "$c" >/dev/null 2>&1; then dnf install -y "$c-pip" >/dev/null 2>&1 || true; break; fi
+  done
+  PY="$(pick_py || true)"
+fi
+[ -n "$PY" ] || { echo "MMIT needs Python 3.10+ with venv (system python3 is $(python3 -V 2>&1)). Install python3.12 (or python3.11) and re-run, or set MMIT_PYTHON=/path/to/python3.x"; exit 1; }
+echo "  python: $PY ($("$PY" -V 2>&1))"
+# An older venv built on a too-old python (e.g. Rocky 9's 3.9) is rebuilt; data/ is never touched.
+if [ -x "$APP/.venv/bin/python" ] && ! "$APP/.venv/bin/python" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
+  echo "  rebuilding $APP/.venv (was $("$APP/.venv/bin/python" -V 2>&1))"; rm -rf "$APP/.venv"
+fi
+[ -x "$APP/.venv/bin/pip" ] || "$PY" -m venv "$APP/.venv"
 "$APP/.venv/bin/pip" install -q --upgrade pip
 "$APP/.venv/bin/pip" install -q -r "$APP/requirements.txt" ldap3
 chown -R mmit:mmit "$APP"; chmod 700 "$APP/data"
@@ -190,6 +206,11 @@ IP=$(hostname -I | awk '{print $1}'); code=000
 # -L: on a fresh install /login redirects to /setup/first-admin (303 -> 200), so follow it
 for i in $(seq 1 45); do code=$(curl -sL -o /dev/null -w "%{http_code}" "http://127.0.0.1:$PORT/login" || true); [ "$code" = 200 ] && break; sleep 2; done
 echo "Health: http://127.0.0.1:$PORT/login -> HTTP $code; service $SVC: $(systemctl is-active "$SVC") as user $(ps -o user= -p "$(systemctl show -p MainPID --value "$SVC")" 2>/dev/null)"
+if [ "$code" != 200 ]; then
+  echo "ERROR: MMIT did not answer HTTP 200 on 127.0.0.1:$PORT/login. Last service log lines:"
+  journalctl -u "$SVC" -n 25 --no-pager 2>/dev/null | tail -25 || true
+  exit 1
+fi
 if [ "$SHARED" = 1 ]; then echo; echo "Matt's Master IT Tool is running at https://$IP/"
 else echo; echo "Matt's Master IT Tool is running at http://$BIND:$PORT/ (standalone: put your own TLS proxy in front for production)"; fi
 echo "Set Settings > Server URL (used in agent install commands) to https://$IP if it differs."

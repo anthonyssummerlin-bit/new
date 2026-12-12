@@ -4,15 +4,41 @@ Usage:  python3 mmit_agent.py --server https://itops --enroll <enrollment token>
         python3 mmit_agent.py --server https://itops --key-file /etc/mmit-agent/agent.key [--interval 60] [--once] [--insecure]
         python3 mmit_agent.py --server https://itops --token <legacy per-asset token>
 Install as a service on Linux: see README (systemd unit)."""
-VERSION = "2.4.0"
+VERSION = "2.4.1"
 CAPS = ["agent_update"]   # 2.4.0: click-only self-update job (SHA-256 verified, atomic replace)
 import argparse, glob, hashlib, json, os, platform, re, shutil, socket, ssl, subprocess, sys, time, urllib.request, urllib.error
+
+def _os_release(path="/etc/os-release"):
+    """/etc/os-release as a dict. platform.freedesktop_os_release() is Python 3.10+; RHEL / Rocky / Alma 9 run the
+    agent on the system Python 3.9 (and RHEL 8 on 3.6), so fall back to parsing the file ourselves."""
+    try:
+        return platform.freedesktop_os_release()
+    except Exception:
+        pass
+    r = {}
+    for f in (path, "/usr/lib/os-release"):
+        try:
+            with open(f) as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line or line.startswith("#") or "=" not in line:
+                        continue
+                    k, v = line.split("=", 1)
+                    v = v.strip()
+                    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+                        v = v[1:-1]
+                    r[k.strip()] = v
+            if r:
+                return r
+        except OSError:
+            continue
+    raise OSError("no os-release file")
 
 def _os_name():
     """Distro name for the asset's OS field (e.g. 'Fedora Linux 45 (Server Edition) · kernel 6.x'), not the libc build string."""
     try:
         if platform.system() == "Linux":
-            r = platform.freedesktop_os_release()
+            r = _os_release()
             return f"{r.get('PRETTY_NAME') or r.get('NAME')} · kernel {platform.release()}"[:80]
     except Exception:
         pass
@@ -101,7 +127,7 @@ def _run(cmd, timeout=300):
 def os_details():
     d = {"family": "linux", "kernel": platform.release(), "arch": platform.machine()}
     try:
-        r = platform.freedesktop_os_release(); d.update(name=r.get("PRETTY_NAME") or r.get("NAME"), version=r.get("VERSION_ID", ""), id=r.get("ID", ""))
+        r = _os_release(); d.update(name=r.get("PRETTY_NAME") or r.get("NAME"), version=r.get("VERSION_ID", ""), id=r.get("ID", ""))
     except Exception: d.update(name=platform.platform(), version="", id="")
     return d
 

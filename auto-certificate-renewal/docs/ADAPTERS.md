@@ -4,6 +4,14 @@ Generated from the code by `scripts/gen_adapters_doc.py`. Do not edit by hand. E
 
 Every adapter follows the same contract: preflight → install → read-back → bind → commit → verify (TLS leaf SHA-256 on the bound service) → management check. On any failure it rebinds the previous certificate. ACR keeps the last 2 ACR-made objects for rollback and never deletes objects it did not create (names start with `acr-`).
 
+## ACR web UI (this server) (`acr-self`)
+
+- Status: **live-verified**
+- Bindings: `web-ui`
+- Only the certificate on ACR's own HTTPS listener; a container behind a reverse proxy has nothing to swap (turned off there).
+- New connections get the new certificate at once; browsers keep an open connection on the old one until they reconnect.
+- The previous pair stays as fullchain.pem.bak / key.pem.bak; a failed swap is rolled back automatically.
+
 ## Apache httpd (Linux, SSH) (`apache`)
 
 - Status: **live-verified**
@@ -148,7 +156,7 @@ Every adapter follows the same contract: preflight → install → read-back →
 - Bindings: `files`
 - Credentials: username, password, private_key
 - The combined PEM is written with mode 600. Point `bind ... ssl crt <settings.pem_path>` at it once.
-- Live-verified 2026-12-06 on lab-acr (198.51.100.236): HAProxy 2.8.30, combined PEM HTTPS on a custom port. RSA-2048 (flagged key exception), RSA-3072, ECDSA P-256 and P-384 all served. Inventory reads `settings.pem_path`. Runtime API (`set ssl cert` / `commit ssl cert`) and crt-list/SNI were not exercised; the adapter writes the crt file and reloads.
+- Live-verified 2026-12-06 on lab-acr (198.51.100.236): HAProxy 2.8.30, combined PEM HTTPS on a custom port. RSA-2048 (flagged key exception), RSA-3072, ECDSA P-256 and P-384 all served. Runtime API (set ssl cert / commit ssl cert) and crt-list/SNI were not exercised; the adapter writes the crt file and reloads.
 - Docs: https://docs.haproxy.org/2.8/configuration.html#5.1-crt
 - Docs: https://docs.haproxy.org/2.8/management.html#9.3-set%20ssl%20cert (runtime API alternative)
 
@@ -194,16 +202,20 @@ Every adapter follows the same contract: preflight → install → read-back →
 - Docs: https://www.juniper.net/documentation/us/en/software/junos/cli-reference/topics/ref/command/request-security-pki-local-certificate-load.html
 - Docs: https://www.juniper.net/documentation/us/en/software/junos/cli-reference/topics/ref/statement/web-management-edit-system-services.html
 
-## Kubernetes TLS Secret (cert-manager compatible) (inferred, untested) (`kubernetes`)
+## Kubernetes TLS Secret (cert-manager compatible) (`kubernetes`)
 
-- Status: **inferred**
+- Status: **live-verified**
 - Bindings: `secret`
 - Credentials: token, ca_pem
-- UNTESTED: inferred from vendor documentation only; never run against a real device. Validate in a lab first.
-- Use a ServiceAccount token with RBAC limited to get/create/update on secrets in the target namespace.
-- Controllers reload Secrets themselves (ingress-nginx within seconds). Pods that mount the Secret as a volume see the change after the kubelet sync period.
+- Use a ServiceAccount token with a namespaced Role: create on secrets, plus get/update/delete limited (resourceNames) to the TLS Secret. delete is only used to undo a Secret ACR itself created.
+- Give the cluster CA as the ca_pem credential so the API server certificate is verified.
+- Set tls_port (and sni) so deploy checks the certificate the workload actually serves. Without it ACR only reads the Secret back.
+- Controllers reload Secrets themselves (ingress-nginx within seconds). Pods that mount the Secret as a volume see the change after the kubelet sync period (often 60-90 s); raise the binding verify_wait if needed.
+- Manual rollback after the run has ended is not possible (ACR does not keep the previous private key outside the run): redeploy the earlier version instead.
+- Live-verified 2026-12-12 on Fedora-45-test (198.51.100.197): single-node k3s v1.37.3+k3s1 (Traefik off), nginx test workload on hostPort 9446 mounting the Secret, ServiceAccount token with a namespaced Role (create on secrets; get/update/delete only on the named Secret) and the cluster CA as ca_pem. 31/31 live checks: strict API TLS (missing or wrong CA and bogus token refused), update of a labelled placeholder to RSA-3072, renew to ECDSA P-384, update-rollback, forced mismatch detection, first-create and its rollback (refuses to delete a Secret changed since), labels/annotations/ownerReferences kept, served certificate changed on 9446 in about 60-90 s with no pod restart, and the token got 403 on other Secrets, other namespaces and pods. Not exercised: managed Kubernetes (EKS/AKS/GKE), ingress-nginx or Gateway API reloading by themselves, cert-manager coexistence, multi-node clusters and NetworkPolicy.
 - Docs: https://kubernetes.io/docs/concepts/configuration/secret/#tls-secrets
 - Docs: https://kubernetes.io/docs/reference/kubernetes-api/config-and-storage-resources/secret-v1/
+- Docs: https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources
 - Docs: https://cert-manager.io/docs/usage/certificate/#target-secret
 
 ## MikroTik RouterOS (`mikrotik`)

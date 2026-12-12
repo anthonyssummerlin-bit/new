@@ -1,6 +1,6 @@
 # Matt's Master IT Tool (MMIT) — User Guide
 
-**Version 0.35.0-beta.1 · Public Beta.** This guide walks through every part of MMIT in plain language. You do not need to be an IT expert: each page below says **what it does**, **who uses it**, **how to use it step by step**, and **tips and safety defaults**.
+**Version 0.35.0-beta.2 · Public Beta.** This guide walks through every part of MMIT in plain language. You do not need to be an IT expert: each page below says **what it does**, **who uses it**, **how to use it step by step**, and **tips and safety defaults**.
 
 > MMIT is in public beta. It is free, open-source (Apache-2.0) and provided as-is. Try it in a lab first, keep backups, and send feedback.
 
@@ -32,7 +32,7 @@
 
 ## 2. First-time login and setup
 
-1. Install MMIT (see the [README](../README.md#quick-start)). The installer prints the address, for example `https://mmit.example.com/` (Linux full install) or `http://127.0.0.1:8080/` (standalone, container, Windows).
+1. Install MMIT (see the [README](../README.md#quick-start); the [Tested platforms](../README.md#tested-platforms) table lists the operating systems checked live, including Rocky Linux 9 and 10). The installer prints the address, for example `https://mmit.example.com/` (Linux full install) or `http://127.0.0.1:8080/` (standalone, container, Windows).
 2. Open the address in a browser. A fresh install has **no default password**: you are sent to **/setup/first-admin**.
 3. Create the platform admin: username, a password of at least 12 characters with letters and digits, and your email.
 4. Sign in. Open **Admin → First-run checklist** and work through it:
@@ -77,7 +77,7 @@ Pages in this section: [About](#about) · [API docs](#api-docs) · [Assign exist
 
 `/about`
 
-- **What it does:** Shows the MMIT version (0.35.0-beta.1, Public Beta), build date, git commit, the Supported devices table (alphabetical, built from the live connector code) and the **Get the latest version** link to the public `network-tools` folder.
+- **What it does:** Shows the MMIT version (0.35.0-beta.2, Public Beta), build date, git commit, the Supported devices table (alphabetical, built from the live connector code) and the **Get the latest version** link to the public `network-tools` folder.
 - **Who uses it:** Everyone; platform admins also see **Check for updates**.
 - **How to use it:**
   1. Open **Admin → About**.
@@ -589,7 +589,7 @@ Pages in this section: [Automation (Ansible)](#automation-ansible) · [Cloud & F
 
 `/patching`
 
-- **What it does:** Shows pending OS/package updates per server (Ubuntu/Debian, Fedora/RHEL, Windows) from agents, compliance by patch group, dry-runs and opt-in patch installs over the outbound-443 job queue.
+- **What it does:** Shows pending OS/package updates per server (Ubuntu/Debian, Fedora/RHEL/Rocky/Alma, Windows) from agents, compliance by patch group, dry-runs and opt-in patch installs over the outbound-443 job queue.
 - **Who uses it:** Server, ISSO, Network, Auditors, PMs.
 - **How to use it:**
   1. Open **Operations → Server patching**.

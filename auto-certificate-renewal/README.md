@@ -1,4 +1,4 @@
-# Auto-Certificate-Renewal (ACR) · 1.0.1
+# Auto-Certificate-Renewal (ACR) · 1.0.2
 
 ACR is one small server that gets TLS certificates from your certificate authority, installs them on your firewalls,
 load balancers, routers and web servers, checks that each device is really serving the new certificate, and renews them
@@ -61,9 +61,10 @@ dates and what was not tested: **[docs/TESTING-STATUS.md](docs/TESTING-STATUS.md
 | Netgate pfSense | Live-verified | pfSense 2.9.2; web GUI |
 | nginx (Linux, SSH) | Live-verified | Ubuntu 24.04 |
 | Palo Alto PAN-OS (direct and through Panorama) | Live-verified | PA-440 11.1.6, PA-VM 12.1.9 and 11.1.6 in FIPS-CC mode, Panorama 11.1.13; SSL/TLS profiles, management, GlobalProtect |
+| Kubernetes TLS Secret | Live-verified | k3s v1.37.3 (single node); update, renew, rollback, first create, RBAC limits |
 | Tomcat (Linux, SSH) | Live-verified | Ubuntu 24.04, Apache Tomcat 10.1, OpenJDK 21 |
 | VyOS | Live-verified | VyOS 2026.11 rolling; HTTPS API |
-| Aruba CX, Check Point, Cisco ASA, FortiManager, iDRAC, iLO, Juniper SRX, Kubernetes, NetApp ONTAP, NetScaler, Strata Cloud Manager, vCenter, VMware ESXi | Inferred | vendor documentation only ([docs/ADAPTERS.md](docs/ADAPTERS.md)) |
+| Aruba CX, Check Point, Cisco ASA, FortiManager, iDRAC, iLO, Juniper SRX, NetApp ONTAP, NetScaler, Strata Cloud Manager, vCenter, VMware ESXi | Inferred | vendor documentation only ([docs/ADAPTERS.md](docs/ADAPTERS.md)) |
 
 | CA | Status |
 |---|---|
@@ -82,6 +83,7 @@ verify cycles with no failures. Details: [docs/TESTING-STATUS.md](docs/TESTING-S
 ## Quick start
 
 Runs on Ubuntu / Debian, RHEL / Rocky / Alma 8+, Docker / Podman, or Windows (the MSI is tested on Windows Server 2025).
+Live-tested Linux hosts (alphabetical): Fedora 45, Rocky Linux 9.9, Rocky Linux 10.3 (SELinux enforcing; native install and rootless Podman) and Ubuntu 24.04. See [docs/REQUIREMENTS.md](docs/REQUIREMENTS.md#11-platforms).
 
 1. Download the package for your system from the latest `acr-v…` release of this repository and check it against the
    signed `SHA256SUMS` ([docs/UPDATING.md](docs/UPDATING.md)).

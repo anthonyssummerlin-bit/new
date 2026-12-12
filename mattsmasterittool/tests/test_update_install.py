@@ -57,5 +57,5 @@ svcmon.record(aid, [{"name": "W3SVC", "display": "World Wide Web Publishing Serv
 assert q("SELECT resolved_ts FROM alerts WHERE id=?", (a[0]["id"],), one=True)["resolved_ts"] and q("SELECT 1 FROM alerts WHERE asset_id=? AND kind='SERVICE_RECOVERED'", (aid,)); ok("recovery auto-resolves the alert")
 rows = svcmon.rows(aid); assert [r["display"] for r in rows] == sorted([r["display"] for r in rows], key=str.lower) and rows[1]["label"] == "Running"; ok("asset page rows alphabetical with plain-English badges")
 assert svcmon.record(aid, [{"name": "bad;name", "status": "running"}]) == 0; ok("invalid service names ignored")
-ps = (ROOT / "agent/mmit-agent.ps1").read_text(); assert "$Version = \"2.4.0\"" in ps and "Get-Service" in ps and "watch_services" in ps; ok("Windows agent 2.4.0 reports watched services")
+ps = (ROOT / "agent/mmit-agent.ps1").read_text(); assert "$Version = \"2.4.1\"" in ps and "Get-Service" in ps and "watch_services" in ps; ok("Windows agent 2.4.1 reports watched services")
 print("ALL UPDATE INSTALL + SVCMON PASS")

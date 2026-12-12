@@ -43,7 +43,8 @@ Status: **Live** = exercised against real hardware/VMs in the lab (dates in [TES
 | IIS | `iis-site` | HTTP.sys SNI/IP binding (`netsh http add/update sslcert`) | Live (add when the endpoint has no cert) | Live (3 renewals) | Live |
 | nginx / Apache / files | `files` | PEM files + reload | Live (new files) | Live (backup + overwrite) | Live |
 | Cisco ACI (APIC) | `https-keyring` (alias `management`), `ca-trust` / `pki-tp`, `cert-auth-ca`, `user-cert` / `aaa-user-cert` | APIC management HTTPS (`pkiTP` + `pkiKeyRing` + `commRsKeyRing`); fabric CA store; client-cert CA; self-signed user cert | single slot, Live 2026-12-01 (APIC simulator 6.2(3g); lab CA, AD CS, Let's Encrypt staging RSA-4096) | Live (lab CA, AD CS, LE staging RSA-4096; new versioned key ring) | Live (previous key ring restored; 443 + API returned). Failure-safety (expired / wrong or incomplete chain / foreign key ring / RSA-3072) refused or rolled back with the old leaf still serving. |
-| Inferred adapters (ASA, SRX, AOS-CX, NetScaler, Check Point, SCM, FortiManager, vCenter, ESXi, ONTAP, iDRAC, iLO, Kubernetes, HAProxy, Tomcat) | see [ADAPTERS.md](ADAPTERS.md) | | Inferred | Inferred | Inferred |
+| Kubernetes TLS Secret | `secret` | `kubernetes.io/tls` Secret (tls.crt chain, tls.key, ca.crt) | Live 2026-12-12 (k3s v1.37.3; first create, rollback deletes it) | Live (update keeps labels/annotations/ownerReferences; RSA-3072 and ECDSA P-384) | Live |
+| Inferred adapters (ASA, SRX, AOS-CX, NetScaler, Check Point, SCM, FortiManager, vCenter, ESXi, ONTAP, iDRAC, iLO) | see [ADAPTERS.md](ADAPTERS.md) | | Inferred | Inferred | Inferred |
 
 ## Choosing the CA for trust-list placements
 

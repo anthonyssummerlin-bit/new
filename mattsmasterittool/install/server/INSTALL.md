@@ -31,6 +31,10 @@ Lifecycle: curated multi-vendor EOL tables ship under `app/p4/data/lifecycle_hw.
 
 **Nightly vulnerability scan opt-in (PR #53):** The builtin daily vuln policy is seeded disabled (`next_run` empty). Existing installs run a one-time settings-flagged migration that disables that policy only when it is still `builtin=1`, `who=system`, and schedule daily. Weekly discovery (Sunday 02:00) and weekly compliance+certs (Saturday 03:00) are unchanged. Enable the nightly scan from **Scans** if you want it. Applies to both `install/server` and `install/container` paths.
 
+## Tested platforms
+
+Live-tested (alphabetical): Fedora 45, Rocky Linux 9.9 and 10.3 (SELinux enforcing, firewalld on; native `install.sh`, rootless Podman container and the Linux agent), Ubuntu 24.04 and Windows Server 2025. See the [README](../../README.md#tested-platforms) for the full table. On RHEL / Rocky / Alma 9 the installer adds python3.12 because the system Python is 3.9, and it stops with the last service log lines if MMIT does not answer HTTP 200.
+
 ## Security hardening (before public exposure)
 
 See also root [`SECURITY.md`](../../SECURITY.md) for vulnerability reporting.

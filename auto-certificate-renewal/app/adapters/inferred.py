@@ -654,13 +654,28 @@ class KubernetesSecret(_Rest):
     """Kubernetes API: writes a kubernetes.io/tls Secret (tls.crt = full chain, tls.key, ca.crt) that Ingress,
     Gateway API and most controllers read. It uses the same shape cert-manager writes, so a Secret can move between
     ACR and cert-manager. For cert-manager's own ACME, cert-manager is usually the better fit; ACR is for central
-    policy, a private CA, or the same certificate on non-k8s devices. Rollback restores the previous Secret data."""
+    policy, a private CA, or the same certificate on non-k8s devices.
+
+    API TLS: with a ca_pem credential (or setting) the API server is verified against that cluster CA only;
+    verify_tls=true without ca_pem uses the system store; neither means unverified (lab only).
+    Update: GET the live Secret and PUT it back with only data and ACR's acr.io/* annotations changed, so labels,
+    other annotations, ownerReferences and finalizers survive. Rollback in the same run restores the previous
+    data and ACR annotations; a Secret ACR created (none existed) is deleted again on rollback.
+    Verify: with tls_port (setting) or verify_port (binding) the served leaf on tls_host/verify_host (default: the
+    API host) is compared; without one, the Secret is read back and its tls.crt leaf compared instead."""
     cap = _cap("kubernetes", "Kubernetes TLS Secret (cert-manager compatible)", ["secret"], ["token", "ca_pem"],
                ["https://kubernetes.io/docs/concepts/configuration/secret/#tls-secrets",
                 "https://kubernetes.io/docs/reference/kubernetes-api/config-and-storage-resources/secret-v1/",
+                "https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources",
                 "https://cert-manager.io/docs/usage/certificate/#target-secret"],
-               ["Use a ServiceAccount token with RBAC limited to get/create/update on secrets in the target namespace.",
-                "Controllers reload Secrets themselves (ingress-nginx within seconds). Pods that mount the Secret as a volume see the change after the kubelet sync period."])
+               ["Use a ServiceAccount token with a namespaced Role: create on secrets, plus get/update/delete limited (resourceNames) to the TLS Secret. delete is only used to undo a Secret ACR itself created.",
+                "Give the cluster CA as the ca_pem credential so the API server certificate is verified.",
+                "Set tls_port (and sni) so deploy checks the certificate the workload actually serves. Without it ACR only reads the Secret back.",
+                "Controllers reload Secrets themselves (ingress-nginx within seconds). Pods that mount the Secret as a volume see the change after the kubelet sync period (often 60-90 s); raise the binding verify_wait if needed.",
+                "Manual rollback after the run has ended is not possible (ACR does not keep the previous private key outside the run): redeploy the earlier version instead.",
+                 "Live-verified 2026-12-12 on Fedora-45-test (198.51.100.197): single-node k3s v1.37.3+k3s1 (Traefik off), nginx test workload on hostPort 9446 mounting the Secret, ServiceAccount token with a namespaced Role (create on secrets; get/update/delete only on the named Secret) and the cluster CA as ca_pem. 31/31 live checks: strict API TLS (missing or wrong CA and bogus token refused), update of a labelled placeholder to RSA-3072, renew to ECDSA P-384, update-rollback, forced mismatch detection, first-create and its rollback (refuses to delete a Secret changed since), labels/annotations/ownerReferences kept, served certificate changed on 9446 in about 60-90 s with no pod restart, and the token got 403 on other Secrets, other namespaces and pods. Not exercised: managed Kubernetes (EKS/AKS/GKE), ingress-nginx or Gateway API reloading by themselves, cert-manager coexistence, multi-node clusters and NetworkPolicy."],
+               status="live-verified")
+    ACR_ANN = ("acr.io/version", "acr.io/sha256")
 
     def _base_url(self):
         return self.settings.get("api_server") or f"https://{self.host}:{self.port or 6443}"
@@ -668,9 +683,22 @@ class KubernetesSecret(_Rest):
     def _headers(self):
         return {"Authorization": f"Bearer {self.creds.get('token', '')}"}
 
+    def _c(self):
+        if not hasattr(self, "_cl"):
+            if self.settings.get("_transport"):
+                kw = {"transport": self.settings["_transport"]}
+            else:
+                ca = self.creds.get("ca_pem") or self.settings.get("ca_pem")
+                kw = {"verify": client_context(self.verify_tls, cadata=ca.strip() + "\n" if ca else None)}
+            self._cl = httpx.Client(base_url=self._base_url(), timeout=90, headers=self._headers(), **kw)
+        return self._cl
+
     def _url(self, name=None):
         ns = self.settings.get("namespace", "default")
         return f"/api/v1/namespaces/{ns}/secrets" + (f"/{name}" if name else "")
+
+    def _sec(self, binding):
+        return binding.get("secret") or self.settings.get("secret", "acr-tls")
 
     def preflight(self):
         return {"version": self._req("GET", "/version").json().get("gitVersion", "")}
@@ -683,26 +711,74 @@ class KubernetesSecret(_Rest):
 
     def bind(self, name, binding):
         b = self._staged
-        sec = binding.get("secret") or self.settings.get("secret", "acr-tls")
-        cur = self._req("GET", self._url(sec), ok=(200, 404))
+        sec = self._sec(binding)
+        cur = self._req("GET", self._url(sec), ok=(200, 404), what="get secret")
         e = lambda x: base64.b64encode(x).decode()  # noqa: E731
-        body = {"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls",
-                "metadata": {"name": sec, "annotations": {"acr.io/version": name, "acr.io/sha256": b.sha256}},
-                "data": {"tls.crt": e(b.fullchain_pem()), "tls.key": e(b.key_pem), "ca.crt": e(b.chain_pem or b"")}}
+        data = {"tls.crt": e(b.fullchain_pem()), "tls.key": e(b.key_pem), "ca.crt": e(b.chain_pem or b"")}
+        ann = {"acr.io/version": name, "acr.io/sha256": b.sha256}
         if cur.status_code == 200:
-            body["metadata"]["resourceVersion"] = cur.json()["metadata"]["resourceVersion"]
-            self._req("PUT", self._url(sec), json=body, what="update secret")
-            self._prev = cur.json().get("data")
-            return "secret-data"
+            obj = cur.json()
+            if obj.get("type", "Opaque") != "kubernetes.io/tls":
+                raise AdapterError(f"kubernetes: secret {sec} has type {obj.get('type')!r}, not kubernetes.io/tls (type cannot be changed in place)")
+            md = obj.setdefault("metadata", {})
+            old_ann = md.get("annotations") or {}
+            self._prev = {"data": dict(obj.get("data") or {}), "ann": {k: old_ann.get(k) for k in self.ACR_ANN}}
+            md.pop("managedFields", None)  # server keeps field ownership; labels/ownerReferences/finalizers stay as read
+            md["annotations"] = {**old_ann, **ann}
+            obj["data"] = {**(obj.get("data") or {}), **data}
+            self._req("PUT", self._url(sec), json=obj, what="update secret")
+            prev_sha = (old_ann.get("acr.io/sha256") or "")[:16]
+            return f"secret-data:{prev_sha}" if prev_sha else "secret-data"
+        body = {"apiVersion": "v1", "kind": "Secret", "type": "kubernetes.io/tls",
+                "metadata": {"name": sec, "annotations": ann, "labels": {"app.kubernetes.io/managed-by": "acr"}},
+                "data": data}
         self._req("POST", self._url(), json=body, what="create secret")
-        return None
+        return f"secret-created:{b.sha256}"
 
     def rollback(self, prev, binding):
-        if prev == "secret-data" and getattr(self, "_prev", None):
-            sec = binding.get("secret") or self.settings.get("secret", "acr-tls")
-            cur = self._req("GET", self._url(sec)).json()
-            cur["data"] = self._prev
-            self._req("PUT", self._url(sec), json=cur, what="restore secret")
+        sec = self._sec(binding)
+        if prev and prev.startswith("secret-created:"):
+            want = prev.split(":", 1)[1]
+            cur = self._req("GET", self._url(sec), ok=(200, 404), what="get secret")
+            if cur.status_code == 404:
+                return
+            have = ((cur.json().get("metadata") or {}).get("annotations") or {}).get("acr.io/sha256")
+            if have != want:
+                raise AdapterError(f"kubernetes: not deleting secret {sec}: it changed since ACR created it (sha256 {str(have)[:16]})")
+            self._req("DELETE", self._url(sec), ok=(200, 202, 404), what="delete ACR-created secret")
+            self.log(f"kubernetes: rollback deleted secret {sec} (ACR created it)")
+            return
+        if prev and prev.startswith("secret-data"):
+            p = getattr(self, "_prev", None)
+            if not p:
+                raise AdapterError("kubernetes: previous Secret data is only kept during the deploy run; redeploy the earlier version to roll back")
+            obj = self._req("GET", self._url(sec), what="get secret").json()
+            md = obj.setdefault("metadata", {})
+            md.pop("managedFields", None)
+            ann = dict(md.get("annotations") or {})
+            for k, v in p["ann"].items():
+                if v is None:
+                    ann.pop(k, None)
+                else:
+                    ann[k] = v
+            md["annotations"] = ann
+            obj["data"] = p["data"]
+            self._req("PUT", self._url(sec), json=obj, what="restore secret")
+            self.log(f"kubernetes: rollback restored previous data in secret {sec}")
+
+    def bound_ok(self, bundle, binding):
+        port = binding.get("verify_port") or self.settings.get("tls_port")
+        if port:
+            host = binding.get("verify_host") or self.settings.get("tls_host") or self.host
+            return tls_leaf_sha256(host, int(port), binding.get("sni") or self.settings.get("sni")) == bundle.sha256
+        # No served endpoint configured: read the Secret back and compare its leaf (better than skipping the check).
+        obj = self._req("GET", self._url(self._sec(binding)), what="read back secret").json()
+        crt = base64.b64decode((obj.get("data") or {}).get("tls.crt", ""))
+        self.log("kubernetes: no tls_port/verify_port; verified the Secret contents, not the served certificate")
+        if not crt:
+            return False
+        from ..certs import info, split_pem_chain
+        return info(split_pem_chain(crt)[0]).sha256 == bundle.sha256
 
     def remove(self, name):
         return None

@@ -24,9 +24,11 @@ Network ports, flow by flow, are in [FIREWALL-REQUIREMENTS.md](FIREWALL-REQUIREM
 | Platform | Status | Install |
 |---|---|---|
 | Fedora 45 | Live-tested 2026-12-07 on a Fedora 45 Server VM (systemd, SELinux enforcing, firewalld, Python 3.15): signed RPM, `acr` service as user `acr`, web login, Check for updates, GUI Install rc.4 → 1.0.0, uninstall/reinstall | `install.sh` or the signed `.rpm`. firewalld blocks 8443/tcp until opened (the installer prints the command). |
-| RHEL / Rocky / Alma 8 and 9 | Tested in containers (Rocky 8/9) | `install.sh` or the signed `.rpm` (EL8 uses `python3.11`) |
+| RHEL / Rocky / Alma 8 | Tested in containers (Rocky 8) | `install.sh` or the signed `.rpm` (EL8 uses `python3.11`) |
+| Rocky Linux 9 (RHEL / Alma 9) | Live-tested 2026-12-12 on a Rocky Linux 9.9 VM (systemd, SELinux enforcing, firewalld; system Python 3.9, so the installer picks python3.12): `install.sh` with HTTPS /healthz, service as non-root `acr`, 0 SELinux denials, `--uninstall --purge` removes everything; rootless Podman 5.8 (uid 10001, `:Z` volume, read-only rootfs, all capabilities dropped) | `install.sh` or the signed `.rpm` |
+| Rocky Linux 10 (RHEL / Alma 10) | Live-tested 2026-12-12 on a Rocky Linux 10.3 VM (systemd, SELinux enforcing, firewalld): same checks as Rocky 9; rootless Podman 6.1 | `install.sh` or the signed `.rpm` |
 | Ubuntu 22.04 / 24.04, Debian 12 | Tested (Ubuntu 24.04, Python 3.12) | `deploy/linux/install.sh` or the signed `.deb` ([PACKAGING.md](PACKAGING.md)) |
-| Podman (rootless) / Docker | Tested with rootless Podman. Docker not run in the lab. | `Dockerfile`, `compose.yaml`, `deploy/podman/acr.container` |
+| Podman (rootless) / Docker | Live-tested with rootless Podman on Fedora 45, Rocky Linux 9.9 and 10.3 (SELinux enforcing). Docker not run in the lab. | `Dockerfile`, `compose.yaml`, `deploy/podman/acr.container` |
 | Windows Server 2019+ / Windows 10+ | Live-tested on Windows Server 2025 (MSI + install.ps1) | `deploy/windows/install.ps1` or the signed MSI. Needs Python 3.11+ installed for all users (git not needed). |
 
 Do not run Docker on a host whose firewall rules you must keep unchanged. Docker rewrites iptables and turns on

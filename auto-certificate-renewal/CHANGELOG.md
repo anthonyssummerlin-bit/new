@@ -6,6 +6,16 @@ Database migrations are additive only: an upgrade never drops or rewrites data, 
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-12
+
+### Changed
+- Live-verified on Rocky Linux 9.9 (system Python 3.9: installer picks python3.12) and Rocky Linux 10.3 with SELinux enforcing: native install (systemd, non-root `acr`, HTTPS /healthz, 0 AVC denials) and rootless Podman (uid 10001, `:Z` volume, read-only rootfs, cap-drop ALL).
+- **Kubernetes TLS Secret adapter is now live-verified** (single-node k3s v1.37.3+k3s1 on Fedora 45, 2026-12-12, 31/31 live checks in one clean run). Not exercised: managed Kubernetes (EKS/AKS/GKE), ingress-nginx/Gateway API reload, cert-manager coexistence, multi-node, NetworkPolicy.
+
+### Fixed
+- Linux installer: `--uninstall --purge` now also removes the `acr` system user it created (it was left behind; found live on Rocky Linux 9.9 / 10.3, 2026-12-12).
+- Kubernetes adapter: `ca_pem` now verifies the API server certificate; updates keep the Secret's labels, annotations, ownerReferences and finalizers; `bound_ok` reads the Secret back when no `tls_port` is set; first-create rollback deletes only a Secret ACR created and unchanged; manual rollback without run state raises instead of doing nothing. The RBAC example allows delete on the named Secret.
+
 ## [1.0.1] - 2026-12-07
 
 ### Fixed

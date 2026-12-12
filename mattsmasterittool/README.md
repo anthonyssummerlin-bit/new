@@ -1,6 +1,6 @@
 # Matt's Master IT Tool (MMIT) — Public Beta
 
-**Version 0.35.0-beta.1 · Public Beta · Apache-2.0 · free and open source**
+**Version 0.35.0-beta.2 · Public Beta · Apache-2.0 · free and open source**
 
 MMIT is a self-hosted IT operations platform: one web app that gives every part of an IT shop (network, servers, security, service desk, finance and leadership) a single pane of glass fed by live data. It replaces a pile of separate tools with one install you control.
 
@@ -35,6 +35,8 @@ For TLS on 443 with nginx in front: `cd install/container && MMIT_ACCEPT_LICENSE
 
 ### Linux (Debian / Ubuntu / Fedora / RHEL / Rocky / Alma)
 
+The installer needs Python 3.10 or newer. On RHEL / Rocky / Alma 9 (system Python 3.9) it installs python3.12 with dnf automatically.
+
 ```bash
 git clone https://github.com/firehuge/network-tools.git && cd network-tools/mattsmasterittool
 # Full install: nginx TLS on https://<server>/, NTP and update helpers
@@ -58,6 +60,20 @@ powershell -ExecutionPolicy Bypass -File install\server\install-windows.ps1 -Acc
 
 It creates a virtual environment and a Scheduled Task that starts MMIT at boot as `NT AUTHORITY\LocalService` (not an administrator).
 
+### Tested platforms
+
+What the maintainers installed and checked live in a lab (not vendor certification). Alphabetical.
+
+| Platform | Linux / Windows installer | Container installer | Agent | Last tested |
+|---|---|---|---|---|
+| Fedora 45 Server (SELinux enforcing) | Live-tested: `install.sh` (dnf), service runs as `mmit`, clean uninstall | Live-tested: rootless Podman 6.2, runs as uid 999 | Live-tested (Linux agent 2.4.x) | 2026-12-11 |
+| Rocky Linux 9.9 (RHEL 9 family; SELinux enforcing, firewalld on) | Live-tested: `install.sh --standalone` (dnf); the system Python is 3.9, so the installer adds python3.12; service runs as `mmit`, clean uninstall, 0 SELinux denials | Live-tested: rootless Podman 5.8, runs as uid 999 | Live-tested: OS facts, `rpm` package inventory, `dnf check-update` and security advisories | 2026-12-12 |
+| Rocky Linux 10.3 (RHEL 10 family; SELinux enforcing, firewalld on) | Live-tested: `install.sh --standalone` (dnf), service runs as `mmit`, clean uninstall, 0 SELinux denials | Live-tested: rootless Podman 6.1, runs as uid 999 | Live-tested: OS facts, `rpm` package inventory, `dnf check-update` and security advisories | 2026-12-12 |
+| Ubuntu 24.04 LTS | Live-tested: `install.sh --standalone` (apt), service runs as `mmit`, clean uninstall | Live-tested: Docker 29, runs as uid 999 | Live-tested (Linux agent 2.4.x) | 2026-12-11 |
+| Windows Server 2025 | Live-tested: `install-windows.ps1`, Scheduled Task as LocalService, clean uninstall | Not applicable | Live-tested (Windows agent 2.4.x) | 2026-12-11 |
+
+AlmaLinux and RHEL 9 / 10 use the same dnf and SELinux paths as Rocky Linux and are expected to work, but were not installed separately. Debian 12 / Ubuntu 22.04 use the same apt path as Ubuntu 24.04.
+
 ### After installing
 
 1. Open the address the installer printed. A fresh install has no default password: you are sent to **/setup/first-admin** to create the platform admin.
@@ -73,14 +89,14 @@ It creates a virtual environment and a Scheduled Task that starts MMIT at boot a
 Download the release files into one folder, then run these commands from that folder:
 
 ```bash
-tar -xzf mattsmasterittool-0.35.0-beta.1.tar.gz     # unpacks mattsmasterittool-0.35.0-beta.1/ (holds scripts/sign_sums.py)
+tar -xzf mattsmasterittool-0.35.0-beta.2.tar.gz     # unpacks mattsmasterittool-0.35.0-beta.2/ (holds scripts/sign_sums.py)
 sha256sum -c --ignore-missing SHA256SUMS.txt        # every file you downloaded must say OK
 sha256sum -c --ignore-missing SHA256SUMS            # same check against the signed list
-python3 mattsmasterittool-0.35.0-beta.1/scripts/sign_sums.py --pubfile mmit-release-ed25519.pub verify SHA256SUMS SHA256SUMS.sig
+python3 mattsmasterittool-0.35.0-beta.2/scripts/sign_sums.py --pubfile mmit-release-ed25519.pub verify SHA256SUMS SHA256SUMS.sig
 ```
 
-- `SHA256SUMS.txt` lists the SHA-256 of the download bundle: `mattsmasterittool-0.35.0-beta.1.tar.gz`, `mattsmasterittool-0.35.0-beta.1.zip` and `mmit-release-ed25519.pub`.
-- `SHA256SUMS` is the **signed** list used by the in-app **Check for updates** button: `mmit-src-0.35.0-beta.1.tar.gz`, `release.json` and `mmit-release-ed25519.pub`. `SHA256SUMS.sig` is its Ed25519 signature.
+- `SHA256SUMS.txt` lists the SHA-256 of the download bundle: `mattsmasterittool-0.35.0-beta.2.tar.gz`, `mattsmasterittool-0.35.0-beta.2.zip` and `mmit-release-ed25519.pub`.
+- `SHA256SUMS` is the **signed** list used by the in-app **Check for updates** button: `mmit-src-0.35.0-beta.2.tar.gz`, `release.json` and `mmit-release-ed25519.pub`. `SHA256SUMS.sig` is its Ed25519 signature.
 - `--ignore-missing` skips files you chose not to download (for example the `.zip` if you only took the `.tar.gz`). Any file you did download must still say **OK**; a `FAILED` line means do not install.
 - The last command checks the signature with the public key. It prints `verified with ...` when the signature is good. Put `--pubfile` **before** `verify`, as shown, because some Python versions can reject options placed after the command. If you unpacked the `.zip` instead, use the same path inside it.
 

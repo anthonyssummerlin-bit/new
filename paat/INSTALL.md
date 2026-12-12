@@ -1,6 +1,6 @@
 # Install PAAT
 
-PAAT runs on a Linux server (Ubuntu 22.04/24.04 or Rocky/RHEL 9), as a container (Docker or Podman), or on Windows Server
+PAAT runs on a Linux server (Ubuntu 22.04/24.04 or Rocky/RHEL 9/10), as a container (Docker or Podman), or on Windows Server
 2019/2022/2025 from the signed MSI ([docs/user-manual/install-windows.md](docs/user-manual/install-windows.md)).
 Both start as a **blank system**.
 
@@ -29,7 +29,17 @@ into a running system (the container image leaves `tests/` out).
 
 ## Server install (Ubuntu / Rocky / RHEL)
 
-Tested releases: **AlmaLinux 9**, **Fedora 45**, **RHEL 9**, **Rocky Linux 9**, **Ubuntu 22.04 and 24.04**.
+Tested releases: **AlmaLinux 9**, **Fedora 45**, **RHEL 9**, **Rocky Linux 9**, **Rocky Linux 10**, **Ubuntu 22.04 and 24.04**.
+
+| OS (alphabetical) | Native install (`install.sh`, systemd + nginx) | Rootless Podman container | Last tested |
+|---|---|---|---|
+| AlmaLinux 9 / RHEL 9 | Same dnf + SELinux path as Rocky Linux 9 | Same as Rocky Linux 9 | (path shared with Rocky 9) |
+| Fedora 45 Server (SELinux enforcing) | Live-tested | Live-tested (Podman 6) | 2026-12-07 |
+| Rocky Linux 9.9 (SELinux enforcing, firewalld on) | Live-tested: nginx on a custom port labelled `http_port_t`, app as non-root `paat`, HTTP 200, 0 SELinux denials, `--uninstall --purge` removes the port labels | Live-tested (Podman 5.8, uid 10001, three `:Z` volumes, read-only rootfs, all capabilities dropped) | 2026-12-12 |
+| Rocky Linux 10.3 (SELinux enforcing, firewalld on) | Live-tested: same checks as Rocky Linux 9.9 | Live-tested (Podman 6.1, same checks) | 2026-12-12 |
+| Ubuntu 22.04 / 24.04 | Live-tested (24.04) | Docker / Podman | 2026-12 |
+
+On minimal RHEL / Rocky / Alma installs the installer adds `policycoreutils-python-utils` (`semanage`) so SELinux lets nginx listen on a custom port, and stops with the nginx log if nginx cannot start.
 
 ### Before you start
 
@@ -142,7 +152,7 @@ Running `sudo ./install.sh` on a server that already has PAAT is safe: it re-che
 
 | You see | Do this |
 |---|---|
-| `unsupported OS` | Use AlmaLinux 9, Fedora 45, RHEL 9, Rocky Linux 9 or Ubuntu 22.04/24.04, or the container. |
+| `unsupported OS` | Use AlmaLinux 9, Fedora 45, RHEL 9, Rocky Linux 9/10 or Ubuntu 22.04/24.04, or the container. |
 | The page does not load | `systemctl status paat nginx`, then `journalctl -u paat -n 50`. Check the firewall note above. |
 | Browser warns about the certificate | Expected with a self-signed certificate. Use `--tls-cert/--tls-key` to remove the warning. |
 | 502 Bad Gateway | The `paat` service is down: `journalctl -u paat -n 50`. On Rocky, check `getsebool httpd_can_network_connect`. |
@@ -253,7 +263,7 @@ Notes for Podman:
 - Build with `--format docker` (or `BUILDAH_FORMAT=docker`) so the image health check is recorded. `podman-compose up --build` rebuilds without that flag unless you export `BUILDAH_FORMAT=docker` first.
 - Ubuntu 24.04's `podman-compose` 1.0.6 ignores Compose profiles. That is why TLS nginx lives in `docker-compose.tls.yml` rather than a profile: a default `up` starts only PAAT.
 - **Run as a service.** `podman generate systemd --new --name paat` (or a Quadlet `.container` file) turns the container into a systemd service that starts at boot.
-- **SELinux hosts** (Rocky/RHEL): add `:Z` to bind mounts, for example `-v ./docker/tls:/etc/nginx/tls:ro,Z`.
+- **SELinux hosts** (Rocky/RHEL): add `:Z` to bind mounts, for example `-v ./docker/tls:/etc/nginx/tls:ro,Z`. Live-tested rootless with SELinux enforcing on Fedora 45 (Podman 6), Rocky Linux 9.9 (Podman 5.8) and Rocky Linux 10.3 (Podman 6.1), 2026-12-12: uid 10001, three `:Z` volumes, read-only rootfs, all capabilities dropped, 0 SELinux denials.
 
 ### Check that it works
 

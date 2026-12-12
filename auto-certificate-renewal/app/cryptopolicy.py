@@ -65,10 +65,13 @@ def server_context(cert, key) -> ssl.SSLContext:
     return ctx
 
 
-def client_context(verify: bool | str = True) -> ssl.SSLContext:
+def client_context(verify: bool | str = True, cadata: str | None = None) -> ssl.SSLContext:
     """Outbound TLS to devices and CAs: TLS 1.2+ with 800-52r2 suites. verify=False only for lab devices
-    that still present a self-signed certificate (ACR's job is to replace it)."""
-    ctx = ssl.create_default_context(cafile=verify if isinstance(verify, str) else None)
+    that still present a self-signed certificate (ACR's job is to replace it). cadata (PEM) trusts only that CA
+    (for example a Kubernetes cluster CA) instead of the system store, and always verifies."""
+    if cadata:
+        verify = True
+    ctx = ssl.create_default_context(cafile=verify if isinstance(verify, str) else None, cadata=cadata or None)
     ctx.minimum_version = ssl.TLSVersion.TLSv1_2
     ctx.set_ciphers(TLS12_CIPHERS)
     if verify is False:

@@ -29,7 +29,7 @@ path-tracing engine (`vendor/flowmapper/`, synced from `../flowmapper/build`).
 
 | I want to... | Go to |
 |---|---|
-| Install it (Ubuntu 22.04/24.04, Rocky/RHEL 9, Docker, Podman) | [INSTALL.md](INSTALL.md) |
+| Install it (Ubuntu 22.04/24.04, Rocky/RHEL 9/10, Docker, Podman) | [INSTALL.md](INSTALL.md) |
 | Install it on Windows Server (signed MSI) | [Install PAAT on Windows](docs/user-manual/install-windows.md) |
 | Use it (GUI and command line) | [USAGE.md](USAGE.md) and the [user manual](docs/user-manual/index.md) |
 | Read the design notes | [docs/change-plans.md](docs/change-plans.md), [docs/backup-files.md](docs/backup-files.md) |

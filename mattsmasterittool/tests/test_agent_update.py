@@ -25,20 +25,20 @@ ok("branding: sidebar subtitle is Matt's Master IT Tool; last name absent from a
 
 # ---- aligned versions
 ps = (ROOT / "agent/mmit-agent.ps1").read_text()
-assert ag.AGENT_VERSION == "2.4.0" and A.VERSION == "2.4.0" and '$Version = "2.4.0"' in ps and ag.SELF_UPDATE_MIN == "2.4.0"
+assert ag.AGENT_VERSION == "2.4.1" and A.VERSION == "2.4.1" and '$Version = "2.4.1"' in ps and ag.SELF_UPDATE_MIN == "2.4.0"
 assert "mmit_agent.py" in (ROOT / "agent/install-macos.sh").read_text() and ag.AGENT_SCRIPTS["macos"] == "mmit_agent.py"
-assert ag.script_version(ag.script_for("windows")[1]) == "2.4.0" and ag.script_version(ag.script_for("ubuntu")[1]) == "2.4.0"
+assert ag.script_version(ag.script_for("windows")[1]) == "2.4.1" and ag.script_version(ag.script_for("ubuntu")[1]) == "2.4.1"
 assert (ROOT / "VERSION").read_text().strip() == meta.APP_VERSION
-ok("versions: Linux / macOS / Windows agents and server AGENT_VERSION all 2.4.0; app 0.34.0")
+ok("versions: Linux / macOS / Windows agents and server AGENT_VERSION all 2.4.1; app 0.34.0")
 
 # ---- version compare + state machine
-assert ag.ver("2.4.0") > ag.ver("2.3.9") > ag.ver("2.3.0") > ag.ver("2.0.2") > ag.ver("") and ag.ver("2.10.0") > ag.ver("2.4.0") and ag.ver("2.4.0-rc1") == ag.ver("2.4.0")
-assert ag.update_state({"platform": "ubuntu", "version": "2.4.0"})[0] == "current"
+assert ag.ver("2.4.1") > ag.ver("2.3.9") > ag.ver("2.3.0") > ag.ver("2.0.2") > ag.ver("") and ag.ver("2.10.0") > ag.ver("2.4.1") and ag.ver("2.4.1-rc1") == ag.ver("2.4.1")
+assert ag.update_state({"platform": "ubuntu", "version": "2.4.1"})[0] == "current"
 assert ag.update_state({"platform": "ubuntu", "version": "2.0.0"})[0] == "reinstall"
 assert ag.update_state({"platform": "windows", "version": "2.3.9", "caps": '["agent_update"]'})[0] == "ready"
 assert ag.update_state({"platform": "windows", "version": "2.0.2", "revoked": 1})[0] == "na" and ag.update_state({"platform": "api", "version": "1"})[0] == "na"
 assert ag.update_state({"platform": "rhel", "version": "2.2.0"}, pending=True)[0] == "pending"
-s, lbl, hint = ag.update_state({"platform": "ubuntu", "version": "2.2.0"}); assert lbl == "Update available (\u2192 2.4.0)" and "Re-run installer once to enable 1-click remote updates" in hint
+s, lbl, hint = ag.update_state({"platform": "ubuntu", "version": "2.2.0"}); assert lbl == "Update available (\u2192 2.4.1)" and "Re-run installer once to enable 1-click remote updates" in hint
 ok("update state: current / ready (capability) / reinstall (< 2.4.0) / pending / n/a for revoked and API agents")
 
 with TestClient(app, raise_server_exceptions=True) as c:
@@ -58,7 +58,7 @@ with TestClient(app, raise_server_exceptions=True) as c:
         rep = c.post("/api/agent/ingest", json=body, headers={"X-Agent-Token": r["agent_key"]}).json()
         g = q("SELECT * FROM agents WHERE asset_id=? AND revoked=0", (r["asset_id"],), one=True)
         return r["agent_key"], g, rep
-    k_cur, g_cur, _ = enroll("lin-current", "ubuntu", "2.4.0", ["agent_update"])
+    k_cur, g_cur, _ = enroll("lin-current", "ubuntu", "2.4.1", ["agent_update"])
     k_old, g_old, _ = enroll("lin-beszel", "ubuntu", "2.0.0")
     k_rdy, g_rdy, _ = enroll("lin-ready", "rhel", "2.3.9", ["agent_update"])
     k_wold, g_wold, _ = enroll("win-old", "windows", "2.0.2")
@@ -87,7 +87,7 @@ with TestClient(app, raise_server_exceptions=True) as c:
     rows = {g["hostname"]: g for g in agentupdate.annotate(q("SELECT * FROM agents"))}
     assert rows["lin-current"]["upd_state"] == "current" and rows["lin-beszel"]["upd_state"] == "reinstall" and rows["win-old"]["upd_state"] == "reinstall"
     assert rows["lin-ready"]["upd_state"] == "ready" and rows["win-ready"]["upd_state"] == "ready" and rows["lin-revoked"]["upd_state"] == "na"
-    assert t.count("Update available (\u2192 2.4.0)") == 4 and t.count("Re-run installer once to enable 1-click remote updates") >= 2 and t.count("remote update ready") == 2
+    assert t.count("Update available (\u2192 2.4.1)") == 4 and t.count("Re-run installer once to enable 1-click remote updates") >= 2 and t.count("remote update ready") == 2
     assert "Update all outdated (2)" in t and t.count("Update agent</button>") == 2 and "Agent updates are click-only" in t
     ok("/monitoring/agents: 4 outdated badges (2 remote update ready, 2 re-run installer once), none for current / revoked, Update all outdated (2)")
 
@@ -111,24 +111,24 @@ with TestClient(app, raise_server_exceptions=True) as c:
     assert c.get("/api/agent/script/evil", headers={"X-Agent-Token": k_rdy}).status_code == 404
     lin = (ROOT / "agent/mmit_agent.py").read_bytes(); win = (ROOT / "agent/mmit-agent.ps1").read_bytes()
     r = c.get("/api/agent/script/py", headers={"X-Agent-Token": k_rdy}); assert r.status_code == 200 and r.content == lin
-    assert r.headers["x-mmit-sha256"] == hashlib.sha256(lin).hexdigest() and r.headers["x-mmit-agent-version"] == "2.4.0" and "no-store" in r.headers["cache-control"]
+    assert r.headers["x-mmit-sha256"] == hashlib.sha256(lin).hexdigest() and r.headers["x-mmit-agent-version"] == "2.4.1" and "no-store" in r.headers["cache-control"]
     r = c.get("/api/agent/script/windows", headers={"Authorization": "Bearer " + k_wrdy}); assert r.content == win and r.headers["x-mmit-sha256"] == hashlib.sha256(win).hexdigest()
     m = c.get("/api/agent/script/windows/manifest", headers={"X-Agent-Token": k_wrdy}).json()
-    assert m == {"file": "mmit-agent.ps1", "version": "2.4.0", "sha256": hashlib.sha256(win).hexdigest(), "size": len(win), "path": "/api/agent/script/windows"}
+    assert m == {"file": "mmit-agent.ps1", "version": "2.4.1", "sha256": hashlib.sha256(win).hexdigest(), "size": len(win), "path": "/api/agent/script/windows"}
     ok("script download: agent key (X-Agent-Token or Bearer) required, revoked refused, exact bytes + X-MMIT-SHA256 + manifest")
 
     # ---- job delivery over the pull queue
     rep = c.post("/api/agent/ingest", json={"platform": "rhel", "version": "2.3.9", "caps": ["agent_update"]}, headers={"X-Agent-Token": k_rdy}).json()
     job = [x for x in rep["jobs"] if x["type"] == "agent_update"][0]
-    assert job["sha256"] == hashlib.sha256(lin).hexdigest() and job["target_version"] == "2.4.0" and job["path"] == "/api/agent/script/py" and job["size"] == len(lin)
+    assert job["sha256"] == hashlib.sha256(lin).hexdigest() and job["target_version"] == "2.4.1" and job["path"] == "/api/agent/script/py" and job["size"] == len(lin)
     rep = c.post("/api/agent/ingest", json={"platform": "windows", "version": "2.3.9"}, headers={"X-Agent-Token": k_wrdy}).json()
     wjob = [x for x in rep["jobs"] if x["type"] == "agent_update"][0]; assert wjob["path"] == "/api/agent/script/windows" and wjob["sha256"] == hashlib.sha256(win).hexdigest()
     assert q("SELECT status FROM patch_jobs WHERE id=?", (job["id"],), one=True)["status"] == "Sent"
     ok("agent_update job payload: target_version, sha256, size and platform path delivered on check-in (job -> Sent)")
 
-    # ---- agent side (real 2.4.0 code, fetch through the authenticated endpoint)
+    # ---- agent side (real 2.4.1 code, fetch through the authenticated endpoint)
     tmp = pathlib.Path(tempfile.mkdtemp()); sp = tmp / "mmit_agent.py"
-    old = lin.replace(b'VERSION = "2.4.0"', b'VERSION = "2.3.9"'); sp.write_bytes(old)
+    old = lin.replace(b'VERSION = "2.4.1"', b'VERSION = "2.3.9"'); sp.write_bytes(old)
     def fetch_ok(p):
         r = c.get(p, headers={"X-Agent-Token": k_rdy}); return r.content, r.headers.get("x-mmit-sha256", "")
     def leftovers(): return sorted(x.name for x in tmp.iterdir() if x.name != "mmit_agent.py")
@@ -152,14 +152,14 @@ with TestClient(app, raise_server_exceptions=True) as c:
     # ---- result lifecycle
     res.pop("restart")
     assert c.post("/api/agent/job-result", json=dict(res, job_id=job["id"]), headers={"X-Agent-Token": k_rdy}).json() == {"ok": True}
-    jr = q("SELECT * FROM patch_jobs WHERE id=?", (job["id"],), one=True); assert jr["status"] == "Done" and jr["exit_code"] == 0 and "Agent updated 2.3.9 -> 2.4.0" in jr["summary"]
+    jr = q("SELECT * FROM patch_jobs WHERE id=?", (job["id"],), one=True); assert jr["status"] == "Done" and jr["exit_code"] == 0 and "Agent updated 2.3.9 -> 2.4.1" in jr["summary"]
     assert q("SELECT 1 FROM audit WHERE who='agent' AND action LIKE ?", (f"agent_update job #{job['id']}%Done%",))
     c.post("/api/agent/job-result", json={"job_id": wjob["id"], "status": "Failed", "exit_code": 2, "output": "SHA-256 mismatch"}, headers={"X-Agent-Token": k_wrdy})
     assert q("SELECT status FROM patch_jobs WHERE id=?", (wjob["id"],), one=True)["status"] == "Failed"
-    c.post("/api/agent/ingest", json={"platform": "rhel", "version": "2.4.0", "caps": ["agent_update"]}, headers={"X-Agent-Token": k_rdy})
-    rows = {g["hostname"]: g for g in agentupdate.annotate(q("SELECT * FROM agents"))}; assert rows["lin-ready"]["upd_state"] == "current" and rows["lin-ready"]["version"] == "2.4.0"
+    c.post("/api/agent/ingest", json={"platform": "rhel", "version": "2.4.1", "caps": ["agent_update"]}, headers={"X-Agent-Token": k_rdy})
+    rows = {g["hostname"]: g for g in agentupdate.annotate(q("SELECT * FROM agents"))}; assert rows["lin-ready"]["upd_state"] == "current" and rows["lin-ready"]["version"] == "2.4.1"
     assert "Agent update (click-only)" in c.get(f"/patching/jobs/{job['id']}").text
-    ok("job lifecycle: Queued -> Sent -> Done (audited) / Failed; next check-in reports 2.4.0 and the badge clears")
+    ok("job lifecycle: Queued -> Sent -> Done (audited) / Failed; next check-in reports 2.4.1 and the badge clears")
 
     # ---- nothing automatic
     n = len(q("SELECT 1 FROM patch_jobs WHERE kind='agent_update'"))
@@ -182,5 +182,5 @@ assert "install -d -m 0755 -o mmit-agent -g mmit-agent /opt/mmit-agent" in sh an
 helper = [l for l in sh.splitlines() if "--patch-helper" in l and l.startswith("ExecStart=")]
 assert helper and all("/opt/mmit-agent" not in l and "/usr/local/lib/mmit-agent/mmit_agent_patch.py" in l for l in helper), helper
 assert "install -m 0755 -o root -g root /opt/mmit-agent/mmit_agent.py /usr/local/lib/mmit-agent/mmit_agent_patch.py" in sh
-ok("Windows 2.4.0 SelfUpdate (Get-FileHash, ParseInput, File.Replace + .bak); Linux unit non-root with ReadWritePaths=/opt/mmit-agent; root patch helper runs a root-owned copy")
+ok("Windows 2.4.1 SelfUpdate (Get-FileHash, ParseInput, File.Replace + .bak); Linux unit non-root with ReadWritePaths=/opt/mmit-agent; root patch helper runs a root-owned copy")
 print("ALL AGENT UPDATE PASS")

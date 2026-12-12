@@ -3,7 +3,7 @@ import hashlib, secrets, datetime as dt, ipaddress, json, asyncio
 from .db import q, ex, now, conn
 from . import alerts
 
-AGENT_VERSION = "2.4.0"  # one version for every agent: Linux / macOS (agent/mmit_agent.py) and Windows (agent/mmit-agent.ps1)
+AGENT_VERSION = "2.4.1"  # one version for every agent: Linux / macOS (agent/mmit_agent.py) and Windows (agent/mmit-agent.ps1)
 SELF_UPDATE_MIN = "2.4.0"  # first agent release with the click-only agent_update job (SHA-256 verified, atomic replace)
 # agent platform -> (script file, download name). api = customer push integrations: MMIT does not ship that code.
 AGENT_SCRIPTS = {"macos": "mmit_agent.py", "rhel": "mmit_agent.py", "ubuntu": "mmit_agent.py", "windows": "mmit-agent.ps1"}

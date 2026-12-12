@@ -115,14 +115,118 @@ def test_checkpoint_login_add_publish():
 
 def test_kubernetes_secret_update_and_rollback():
     b = _bundle()
-    state = {"data": {"tls.crt": "b2xk"}, "metadata": {"resourceVersion": "7"}}
-    ad, rec = mk("kubernetes", {("GET", "/secrets/web"): (200, state)}, {"namespace": "apps"}, creds={"token": "x"})
+    state = {"type": "kubernetes.io/tls", "data": {"tls.crt": "b2xk", "extra": "eA=="},
+             "metadata": {"resourceVersion": "7", "labels": {"app": "web"},
+                          "annotations": {"keep.me/x": "1", "acr.io/sha256": "oldsha"},
+                          "ownerReferences": [{"kind": "Certificate", "name": "web", "uid": "u1"}],
+                          "finalizers": ["example.com/f"], "managedFields": [{"manager": "kubectl"}]}}
+    ad, rec = mk("kubernetes", {("GET", "/secrets/web"): (200, json.loads(json.dumps(state)))}, {"namespace": "apps"}, creds={"token": "x"})
     ad.install(b)
     prev = ad.bind(b.name, {"secret": "web"})
+    assert prev.startswith("secret-data")
     put = json.loads([bd for m, p, q, bd in rec.calls if m == "PUT"][0])
-    assert put["type"] == "kubernetes.io/tls" and put["metadata"]["resourceVersion"] == "7"
+    md = put["metadata"]
+    assert put["type"] == "kubernetes.io/tls" and md["resourceVersion"] == "7"
+    assert md["labels"] == {"app": "web"} and md["annotations"]["keep.me/x"] == "1"
+    assert md["annotations"]["acr.io/sha256"] == b.sha256 and md["ownerReferences"][0]["uid"] == "u1"
+    assert md["finalizers"] == ["example.com/f"] and "managedFields" not in md
+    assert put["data"]["extra"] == "eA==" and put["data"]["tls.crt"] != "b2xk"
     ad.rollback(prev, {"secret": "web"})
-    assert json.loads([bd for m, p, q, bd in rec.calls if m == "PUT"][-1])["data"] == {"tls.crt": "b2xk"}
+    back = json.loads([bd for m, p, q, bd in rec.calls if m == "PUT"][-1])
+    assert back["data"] == state["data"] and back["metadata"]["annotations"]["acr.io/sha256"] == "oldsha"
+    assert back["metadata"]["labels"] == {"app": "web"} and "acr.io/version" not in back["metadata"]["annotations"]
+
+
+def test_kubernetes_refuses_non_tls_secret_type():
+    ad, rec = mk("kubernetes", {("GET", "/secrets/web"): (200, {"type": "Opaque", "metadata": {"resourceVersion": "1"}})},
+                 {"namespace": "apps"}, creds={"token": "x"})
+    b = _bundle()
+    ad.install(b)
+    with pytest.raises(Exception, match="kubernetes.io/tls"):
+        ad.bind(b.name, {"secret": "web"})
+    assert not [c for c in rec.calls if c[0] == "PUT"]
+
+
+def test_kubernetes_first_create_rollback_deletes_only_acr_secret():
+    b = _bundle()
+    created = {}
+
+    def get(req):
+        return (200, created["obj"]) if created else (404, {"kind": "Status"})
+
+    def post(req):
+        created["obj"] = json.loads(req.content)
+        return 201, created["obj"]
+    ad, rec = mk("kubernetes", {("GET", "/secrets/web"): get, ("POST", "/secrets"): post, ("DELETE", "/secrets/web"): (200, {})},
+                 {"namespace": "apps"}, creds={"token": "x"})
+    ad.install(b)
+    prev = ad.bind(b.name, {"secret": "web"})
+    assert prev == f"secret-created:{b.sha256}"
+    ad.rollback(prev, {"secret": "web"})
+    assert ("DELETE", "/api/v1/namespaces/apps/secrets/web") in [(m, p) for m, p, *_ in rec.calls]
+    # someone else replaced it since: refuse to delete
+    created["obj"]["metadata"]["annotations"]["acr.io/sha256"] = "other"
+    n = len([c for c in rec.calls if c[0] == "DELETE"])
+    with pytest.raises(Exception, match="changed since ACR created it"):
+        ad.rollback(prev, {"secret": "web"})
+    assert len([c for c in rec.calls if c[0] == "DELETE"]) == n
+
+
+def test_kubernetes_manual_rollback_without_run_state_is_an_error_not_a_noop():
+    ad, _ = mk("kubernetes", {}, {"namespace": "apps"}, creds={"token": "x"})
+    with pytest.raises(Exception, match="redeploy"):
+        ad.rollback("secret-data:abc", {"secret": "web"})
+
+
+def test_kubernetes_bound_ok_reads_secret_back_without_tls_port():
+    import base64 as b64
+    b, other = _bundle(), _bundle()
+    for bundle, want in ((b, True), (other, False)):
+        st = {"data": {"tls.crt": b64.b64encode(b.fullchain_pem()).decode()}, "metadata": {}}
+        ad, rec = mk("kubernetes", {("GET", "/secrets/web"): (200, st)}, {"namespace": "apps"}, creds={"token": "x"})
+        assert ad.bound_ok(bundle, {"secret": "web"}) is want
+    ad, _ = mk("kubernetes", {("GET", "/secrets/web"): (200, {"data": {}})}, {}, creds={"token": "x"})
+    assert ad.bound_ok(b, {"secret": "web"}) is False
+
+
+def test_kubernetes_bound_ok_uses_served_port_and_tls_host(monkeypatch):
+    import app.adapters.inferred as inf
+    seen = {}
+
+    def fake(host, port, sni=None, timeout=15):
+        seen.update(host=host, port=port, sni=sni)
+        return "abc"
+    monkeypatch.setattr(inf, "tls_leaf_sha256", fake)
+    ad = REGISTRY["kubernetes"]("api.example.test", creds={"token": "x"},
+                                settings={"tls_port": 9446, "tls_host": "app.example.test", "sni": "acr-k8s.lab.example"}, log=lambda *a: None)
+    class B: sha256 = "abc"
+    assert ad.bound_ok(B, {"secret": "web"}) is True
+    assert seen == {"host": "app.example.test", "port": 9446, "sni": "acr-k8s.lab.example"}
+
+
+def test_kubernetes_ca_pem_is_used_for_api_tls(tmp_path):
+    import ssl
+    from app.cryptopolicy import client_context
+    b = _bundle()
+    ca_pem = b.chain_pem.decode()
+    ctx = client_context(False, cadata=ca_pem)
+    assert ctx.verify_mode == ssl.CERT_REQUIRED and ctx.check_hostname
+    assert len(ctx.get_ca_certs()) == 1  # only the cluster CA, not the system store
+    ad = REGISTRY["kubernetes"]("api.example.test", creds={"token": "x", "ca_pem": ca_pem}, settings={}, log=lambda *a: None)
+    seen = {}
+    real = client_context
+
+    def spy(verify, cadata=None):
+        seen["cadata"] = cadata
+        return real(verify, cadata)
+    import app.adapters.inferred as inf
+    old = inf.client_context
+    inf.client_context = spy
+    try:
+        ad._c()
+    finally:
+        inf.client_context = old
+    assert seen["cadata"] and "BEGIN CERTIFICATE" in seen["cadata"]
 
 
 def test_haproxy_combined_pem_and_tomcat_needs_password():

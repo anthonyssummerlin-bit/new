@@ -1,0 +1,75 @@
+# Least-privilege RBAC for the ACR Kubernetes TLS Secret adapter.
+# Apply in the target namespace only. ACR needs get/create/update on the
+# TLS Secret (and GET /version, which any authenticated user can call).
+# It does not need cluster-admin, pods, or secrets in other namespaces.
+#
+# After apply, create a token Secret (see install-k3s.sh). Do not commit
+# tokens, kubeconfigs, or ca.crt files.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab-gui
+  labels:
+    app.kubernetes.io/name: lab-gui
+    app.kubernetes.io/part-of: acr
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: acr
+  namespace: lab-gui
+  labels:
+    app.kubernetes.io/name: acr
+    app.kubernetes.io/part-of: acr
+---
+# create cannot be limited with resourceNames. get/update/delete are limited
+# to the TLS secret ACR is allowed to rotate. delete is only used to undo a
+# Secret ACR itself created (first-create rollback, and only while its
+# acr.io/sha256 annotation still matches). list/watch/patch are omitted.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: acr-tls-secrets
+  namespace: lab-gui
+  labels:
+    app.kubernetes.io/name: acr
+    app.kubernetes.io/part-of: acr
+rules:
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    resourceNames: ["acr-tls"]
+    verbs: ["get", "update", "delete"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: acr-tls-secrets
+  namespace: lab-gui
+  labels:
+    app.kubernetes.io/name: acr
+    app.kubernetes.io/part-of: acr
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: acr-tls-secrets
+subjects:
+  - kind: ServiceAccount
+    name: acr
+    namespace: lab-gui
+---
+# Long-lived token for ACR (Kubernetes 1.24+ no longer mints one on the
+# ServiceAccount automatically). The controller fills data after apply.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: acr-token
+  namespace: lab-gui
+  annotations:
+    kubernetes.io/service-account.name: acr
+  labels:
+    app.kubernetes.io/name: acr
+    app.kubernetes.io/part-of: acr
+type: kubernetes.io/service-account-token

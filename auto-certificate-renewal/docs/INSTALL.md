@@ -11,6 +11,8 @@ flows in [FIREWALL-REQUIREMENTS.md](FIREWALL-REQUIREMENTS.md).
 
 ## Fedora 45, RHEL 8+ (Alma, Rocky) and Ubuntu / Debian
 
+Live-tested on Fedora 45, Rocky Linux 9.9, Rocky Linux 10.3 (SELinux enforcing) and Ubuntu 24.04. On RHEL / Rocky / Alma 9 the system Python is 3.9, so the installer installs and uses python3.12.
+
 ```sh
 git clone https://github.com/firehuge/network-tools && cd network-tools/auto-certificate-renewal
 sudo ./deploy/linux/install.sh            # --port 8443 --bind 0.0.0.0 by default

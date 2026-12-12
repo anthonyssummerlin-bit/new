@@ -5,6 +5,19 @@ All notable changes to Matt's Master IT Tool (MMIT) are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.35.0-beta.2 - 2026-12-12 (Public Beta)
+
+### Changed
+- Version 0.35.0-beta.2 (still a Public Beta). Linux / macOS / Windows agents and the server's agent version move to 2.4.1 (the os-release fix below), so existing 2.4.0 agents show **Update available** and can take the one-click update.
+- README: new **Tested platforms** table (alphabetical) listing what was live-tested on each OS: Fedora 45, Rocky Linux 9.9, Rocky Linux 10.3, Ubuntu 24.04 and Windows Server 2025. Short summary in `install/server/INSTALL.md` and a pointer from the User Guide.
+
+### Fixed
+- Linux installer on RHEL / Rocky / Alma 9: the venv was built on the system Python 3.9, so the service crash-looped (`TypeError: unsupported operand type(s) for |`) while the installer still printed success with HTTP 000. It now picks Python 3.10+ (python3.13/3.12/3.11/3.10, or `MMIT_PYTHON`), installs `python3.12` (or `python3.11`) with dnf when needed, rebuilds a venv built on a too-old Python, and exits non-zero with the last service log lines when the health check is not HTTP 200.
+- Linux agent: OS name/version/ID were blank on Python 3.9 hosts (Rocky / RHEL 9) because `platform.freedesktop_os_release()` is 3.10+; it now falls back to parsing `/etc/os-release`. New `tests/test_agent_os_release.py`.
+
+### Tested
+- Rocky Linux 9.9 and 10.3 (SELinux enforcing, firewalld on): native standalone install, rootless Podman container (uid 999), agent inventory / `dnf check-update` / security-advisory collection. 0 AVC denials.
+
 ## 0.35.0-beta.1 - 2026-12-11 (Public Beta)
 
 ### Security
