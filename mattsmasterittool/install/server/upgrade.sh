@@ -14,6 +14,14 @@ HEALTH_TRIES="${MMIT_HEALTH_TRIES:-30}"
 ROLLBACK_MARKER="$BACKUP_ROOT/last_upgrade_${STAMP}"
 
 log() { echo "[upgrade $STAMP] $*"; }
+# Live progress for About > Check for updates: only when the root helper (mmit-update-apply) passes MMIT_PROGRESS_FILE.
+progress() {
+  [ -n "${MMIT_PROGRESS_FILE:-}" ] || return 0
+  local t="$MMIT_PROGRESS_FILE.$$.tmp"; rm -f "$t"
+  ( set -C; printf '{"version":"%s","stage":"%s","percent":%s,"message":"%s","updated":%s,"ts":"%s","rolled_back":false}\n' \
+      "${NEW_VER:-}" "$1" "$2" "$3" "$(date +%s)" "$(date -u +%FT%TZ)" > "$t" ) 2>/dev/null && chmod 644 "$t" && mv -f "$t" "$MMIT_PROGRESS_FILE" || rm -f "$t" 2>/dev/null || true
+  return 0
+}
 die() { echo "[upgrade $STAMP] ERROR: $*" >&2; exit 1; }
 
 if [ "$(id -u)" != 0 ]; then
@@ -57,6 +65,7 @@ ACCEPT_RECORD_DIR="${ACCEPT_RECORD_DIR:-$APP/data}" MMIT_DATA_DIR="${MMIT_DATA_D
 
 mkdir -p "$BACKUP_ROOT"
 # ---- backup ----
+progress backing_up 45 "Backing up current installation"
 log "backup DB + app snapshot → $ROLLBACK_MARKER"
 mkdir -p "$ROLLBACK_MARKER"
 sqlite3 "$APP/data/itops.db" ".backup '$ROLLBACK_MARKER/itops.db'"
@@ -94,6 +103,7 @@ rollback() {
 trap 'rollback "unexpected error (exit $?)"' ERR
 
 # ---- stop service for consistent apply ----
+progress installing 70 "Extracting and applying update"
 log "stop mmit"
 systemctl stop mmit || true
 
@@ -164,6 +174,7 @@ if [ "${MMIT_UPGRADE_SKIP_CHOWN:-0}" != 1 ]; then chown -R mmit:mmit "$APP" 2>/d
 chmod 700 "$APP/data" 2>/dev/null || true
 
 # ---- start + health ----
+progress restarting 90 "Restarting MMIT service"
 log "start mmit (migrations run on boot)"
 systemctl start mmit
 ok=0

@@ -1,4 +1,4 @@
-"""End-to-end tests for scripts/netpatch_live_verify.py (RS-151) against LOCAL fake devices only.
+"""End-to-end tests for scripts/netpatch_live_verify.py against LOCAL fake devices only.
 
 Real HTTP servers on 127.0.0.1 (ephemeral ports) stand in for a FortiOS REST API and a PAN-OS XML API (solo firewall, and a
 Panorama with one managed firewall). The CLI runs as a subprocess with a clean environment (no PYTHONPATH, no CSRF auto-patch hook,

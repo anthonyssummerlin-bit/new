@@ -1,6 +1,6 @@
 """Live browser E2E for /netpatch (Network patching): sidebar, five tabs (HTTP 200, no JS/console errors, no failed assets),
 baseline + patch group + Panorama link, Panorama-before-firewall guardrail block/clear, change drafting, runbook + CSV/JSON downloads,
-role matrix and CSRF enforcement; RS-146: alphabetical Vendor execution & limitations table and the Palo Alto execution panel; RS-150: FortiGate live REST row, Plans tab links, FortiGate upgrade page against a local fake unlicensed FortiGate, Customer Report network section + XLSX, Evidence Package network CSVs. Needs Playwright + system Chrome/Chromium (E2E_CHROME) or Playwright Firefox (skips cleanly when Playwright is absent). Isolated data only.
+role matrix and CSRF enforcement; alphabetical Vendor execution & limitations table and the Palo Alto execution panel; FortiGate live REST row, Plans tab links, FortiGate upgrade page against a local fake unlicensed FortiGate, Customer Report network section + XLSX, Evidence Package network CSVs. Needs Playwright + system Chrome/Chromium (E2E_CHROME) or Playwright Firefox (skips cleanly when Playwright is absent). Isolated data only.
 Usage: MMIT_PWFILE=... E2E_DB=... python tests/e2e_netpatch_browser.py BASE   (BASE must be an isolated test server)"""
 import os, re, sys, sqlite3, json, csv, io, html, zipfile, threading
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
@@ -97,8 +97,8 @@ with sync_playwright() as pwr:
     ctx, page = login(br, "admin", pw)
     # ---- sidebar
     page.goto("/netpatch"); S = sidebar(page)
-    ops = next(s for s in S if s["sec"].startswith("Operations"))
-    labels = [l["t"] for l in ops["links"]]
+    ops = next(s for s in S if s["sec"].startswith("Operate"))
+    labels = [l["t"] for l in ops["links"]][:2]   # Operate opens with its Patching block (alphabetical inside the block)
     assert "Network patching" in labels and labels == sorted(labels, key=str.lower) and not any(s["more"] for s in S), labels
     assert any(l["h"] == "/netpatch" for l in ops["links"]) and page.locator("aside.side a.on[href='/netpatch']").count() == 1
     assert "More (" not in page.locator("aside.side").text_content(); ok("sidebar: Operations lists Network patching, alphabetical, active link, no 'More' expander")
@@ -168,7 +168,7 @@ with sync_playwright() as pwr:
     resp = page.goto(f"/netpatch/plans/{plan}"); assert resp.status == 200
     ok("all 5 tabs + plan page: HTTP 200, one active tab, heading present")
 
-    # ---- RS-146: Vendor execution & limitations table (alphabetical) + Palo Alto execution panel
+    # ---- Vendor execution & limitations table (alphabetical) + Palo Alto execution panel
     page.goto("/netpatch?tab=overview"); page.wait_for_load_state("networkidle")
     vt = page.locator("h3", has_text="Vendor execution & limitations").locator("xpath=following-sibling::table[1]")
     assert vt.count() == 1, "vendor execution table missing"
@@ -198,7 +198,7 @@ with sync_playwright() as pwr:
     assert px.locator("form[action$='/preflight'] button", has_text="dry-run pre-flight").count() == 1
     ptxt_all = page.inner_text("body"); assert "Rollback commands:" in ptxt_all and "Vendor limitations:" in ptxt_all
     ok(f"Palo Alto plan #{plan}: execution panel renders (mode Panorama-managed, hop plan, dry-run pre-flight control)")
-    # ---- RS-150: Plans tab links, FortiGate upgrade page vs a local fake UNLICENSED FortiGate, Customer Report + Evidence Package UI
+    # ---- Plans tab links, FortiGate upgrade page vs a local fake UNLICENSED FortiGate, Customer Report + Evidence Package UI
     page.goto("/netpatch?tab=plans"); page.wait_for_load_state("networkidle")
     frow = page.locator("table tr", has=page.locator(f"a[href='/netpatch/plans/{fplan}']")); prow = page.locator("table tr", has=page.locator(f"a[href='/netpatch/plans/{plan}']"))
     assert frow.count() == 1 and prow.count() == 1

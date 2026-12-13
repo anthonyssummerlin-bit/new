@@ -1,4 +1,4 @@
-"""RS-152 regression cases from read-only pre-flight against real lab devices (synthetic, scrubbed values only).
+"""regression cases from read-only pre-flight against real lab devices (synthetic, scrubbed values only).
 
 Real response shapes that the fake servers did not cover:
 * FortiOS 7.4: HA mode a-p configured but only one member up -> ha-peer lists 1 unit and ha-checksums returns its own row only.

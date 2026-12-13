@@ -1,4 +1,4 @@
-"""ITIL Change Enablement e2e (RS-78): readiness before approval, risk-based change authority, no hand-set Approved, risk assessment
+"""ITIL Change Enablement e2e: readiness before approval, risk-based change authority, no hand-set Approved, risk assessment
 re-routes approvals, approvals reset when type/risk change after approval, change freezes, emergency changes with retrospective
 authorization, close codes, PIR, closed records read-only, standard change models (pre-authorized, e-signed, 12-month review, edit
 resets), incidents caused by a change, unauthorized change detection (drift outside an authorized window), metrics, bulk edits obey

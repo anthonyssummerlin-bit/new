@@ -1,4 +1,4 @@
-"""RS-148: network-device patching compliance in the Customer report (/reports/customer + XLSX) and the audit evidence package
+"""network-device patching compliance in the Customer report (/reports/customer + XLSX) and the audit evidence package
 (network/network_patching_compliance.csv, network/network_upgrade_plans.csv). Org-scoped counts, no cross-customer leak, no secrets."""
 import os, sys, tempfile, re, io, csv, json, zipfile
 D = tempfile.mkdtemp(prefix="rs148-"); os.environ["ITOPS_DB"] = D + "/t.db"; os.environ["DATA_DIR"] = D

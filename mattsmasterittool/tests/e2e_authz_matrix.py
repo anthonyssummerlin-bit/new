@@ -1,4 +1,4 @@
-"""Route-by-role authorization matrix (RS-77 follow-up).
+"""Route-by-role authorization matrix.
 Every GET route from the live OpenAPI schema is opened by every official role:
 - a customer-only account gets 403 (friendly page) on everything outside the customer allow-list, GET and POST;
 - every staff role: no 500s, and menu pages answer 200 exactly when the menu shows them (can_see);
@@ -48,7 +48,7 @@ gets = sorted(p for p, ops in spec["paths"].items() if "get" in ops)
 posts = sorted(p for p, ops in spec["paths"].items() if "post" in ops)
 assert len(gets) > 200, len(gets); ok(f"route inventory from OpenAPI: {len(gets)} GET, {len(posts)} POST")
 SIDE = re.compile(r"logout|download|restore|promote|/poll|/sync|/run\b|keygen|wipe|delete|test-alert|/act\b|/ack|/issue|\.(xlsx|pdf|zip|ckl|cklb|docx)$|/export|/qr\.png|/oauth|/sso/|/scim|/\.well|/agent|/api/|/page/")
-PUBLIC = {"/ha/health", "/ha/status", "/setup/first-admin"}  # load-balancer probes + first-run wizard: intentionally no session
+PUBLIC = {"/ha/health", "/ha/status", "/ha/snapshot", "/setup/first-admin"}  # load-balancer probes, the standby's token-auth snapshot pull + first-run wizard: no session
 def fill(p): return re.sub(r"\{[^}]+\}", "999999", p)
 cust = S("az_cust", P)
 def cust_check(p):
@@ -61,8 +61,11 @@ bad = [(p, s) for p, path, s, allowed, _t in res if not allowed and s not in (40
 assert not bad, bad[:20]
 leaky = [(p, s) for p, path, s, allowed, _t in res if s >= 500]
 assert not leaky, leaky[:20]
-friendly = [t for p, path, s, allowed, t in res if s == 403][:5]
-assert friendly and all("<html" in t.lower() and "for IT staff" in t or "This page is for" in t for t in friendly); ok(f"customer: {sum(1 for r in res if r[2] == 403)} internal GET routes answer the friendly 403; no 500s")
+# pages answer the friendly HTML 403; JSON endpoints (e.g. /about/update-status) answer a JSON 403, and token-auth machine
+# endpoints in PUBLIC have no session page at all
+friendly = [(p, t) for p, path, s, allowed, t in res if s == 403 and p not in PUBLIC and not t.lstrip().startswith("{")][:5]
+unfriendly = [(p, t[:160]) for p, t in friendly if not ("<html" in t.lower() and "for IT staff" in t or "This page is for" in t)]
+assert friendly and not unfriendly, unfriendly; ok(f"customer: {sum(1 for r in res if r[2] == 403)} internal GET routes answer the friendly 403; no 500s")
 for p in ("/assets", "/finance", "/compliance", "/monitoring", "/findings", "/vault", "/grc", "/cloud", "/licenses", "/reports", "/settings"):
     assert cust.get(p).status_code == 403, p
 for p in ("/", "/tickets", "/catalog", "/kb", "/contacts", "/search?q=x"):

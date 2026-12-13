@@ -1,6 +1,6 @@
 # Matt's Master IT Tool (MMIT) — User Guide
 
-**Version 0.35.0-beta.3 · Public Beta.** This guide walks through every part of MMIT in plain language. You do not need to be an IT expert: each page below says **what it does**, **who uses it**, **how to use it step by step**, and **tips and safety defaults**.
+**Version 0.36.0-beta.1 · Public Beta.** This guide walks through every part of MMIT in plain language. You do not need to be an IT expert: each page below says **what it does**, **who uses it**, **how to use it step by step**, and **tips and safety defaults**.
 
 > MMIT is in public beta. It is free, open-source (Apache-2.0) and provided as-is. Try it in a lab first, keep backups, and send feedback.
 
@@ -77,7 +77,7 @@ Pages in this section: [About](#about) · [API docs](#api-docs) · [Assign exist
 
 `/about`
 
-- **What it does:** Shows the MMIT version (0.35.0-beta.3, Public Beta), build date, git commit, the Supported devices table (alphabetical, built from the live connector code) and the **Get the latest version** link to the public `network-tools` folder.
+- **What it does:** Shows the MMIT version (0.36.0-beta.1, Public Beta), build date, git commit, the Supported devices table (alphabetical, built from the live connector code) and the **Get the latest version** link to the public `network-tools` folder.
 - **Who uses it:** Everyone; platform admins also see **Check for updates**.
 - **How to use it:**
   1. Open **Admin → About**.

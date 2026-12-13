@@ -1,45 +1,156 @@
 {% extends "base.html" %}{% block body %}
-<h1>About MMIT</h1>
+<div class="ph"><h1>About MMIT</h1><span class="pill blue" title="Running version">v{{info.version}}</span>
+<div class="acts"><a class="btn sm sec" href="{{latest_url}}" rel="noopener noreferrer" target="_blank">Get the latest version</a>{% if is_ga %}<a class="btn sm" href="#updates">Check for updates</a>{% endif %}</div>
+<p class="sub"><b>{{info.app_name}}</b> — freeware IT operations toolkit.</p></div>
 {% if msg %}<div class="msg">{{msg}}</div>{% endif %}
-<div class="card">
-<p><b>{{info.app_name}}</b> — freeware IT operations toolkit.</p>
-<table>
-<tr><th>Version</th><td>{{info.version}}</td></tr>
-<tr><th>Git commit</th><td><code>{{info.git_commit}}</code></td></tr>
-<tr><th>Build date</th><td>{{info.build_date}}</td></tr>
-<tr><th>DB schema version</th><td>{{info.schema_version}}</td></tr>
-<tr><th>Install ID</th><td><code>{{info.install_id}}</code></td></tr>
-<tr><th>Uptime</th><td>{{info.uptime}} <span class="muted">(started {{info.started_at}})</span></td></tr>
-</table>
+<div class="facts card" aria-label="Build information">
+<div><span>Version</span><b id="about-version">{{info.version}}</b></div>
+<div><span>Git commit</span><code>{{info.git_commit}}</code></div>
+<div><span>Build date</span><b>{{info.build_date}}</b></div>
+<div><span>DB schema version</span><b>{{info.schema_version}}</b></div>
+<div><span>Install ID</span><code title="{{info.install_id}}">{{info.install_id}}</code></div>
+<div><span>Uptime</span><b>{{info.uptime}}</b> <small class="muted">started {{info.started_at}}</small></div>
 </div>
-
-<p><a href="{{latest_url}}" rel="noopener noreferrer" target="_blank">Get the latest version</a></p>
 {% if is_ga %}
 <div class="card" id="updates">
 <h2>Check for updates</h2>
 <p class="muted">MMIT never checks by itself. <b>Check for updates</b> makes one read-only request to the GitHub Releases API (<code>mmit-v*</code> tags) now. No install ID, telemetry or usage data is sent.
 <b>Download and verify</b> keeps a release only if its SHA256SUMS is signed by the MMIT release key built into MMIT and the package matches it. Installing is the safe upgrade script ({{update_kind}} install), run by an administrator.
 Offline or air-gapped? Use <b>Get the latest version</b>, then <code>python -m app.updates --from &lt;folder&gt;</code>. Proxy: <code>MMIT_UPDATE_PROXY</code> or <code>HTTPS_PROXY</code>.</p>
-<form method="post" action="/about/update-check#updates" class="row" style="gap:0.75rem;align-items:center;flex-wrap:wrap">
+<form method="post" action="/about/update-check#updates" class="row" data-busy="Checking GitHub Releases…" style="gap:0.75rem;align-items:center;flex-wrap:wrap">
   <input type="hidden" name="action" value="check">
   <label><input type="checkbox" name="pre" value="1" {% if update_pre %}checked{% endif %}> Include pre-releases</label>
   <button class="btn sm">Check for updates</button>
 </form>
+
+<style>
+.upd-tracker{margin:1rem 0;padding:var(--s3) var(--s4);border:1px solid var(--line);border-radius:8px;background:var(--th)}
+.upd-top{display:flex;justify-content:space-between;gap:var(--s2);font-weight:600;flex-wrap:wrap}
+.upd-bar{height:12px;background:var(--line);border-radius:99px;overflow:hidden;margin:var(--s2) 0}
+.upd-fill{height:100%;width:0;background:var(--b);border-radius:99px;transition:width .6s ease,background-color .3s}
+.upd-tracker.ok .upd-fill{background:var(--g)}.upd-tracker.warn .upd-fill{background:var(--y)}.upd-tracker.err .upd-fill{background:var(--r)}
+.upd-tracker.ok{border-color:var(--g)}.upd-tracker.warn{border-color:var(--y)}.upd-tracker.err{border-color:var(--r)}
+.upd-tracker.indet .upd-fill{width:35%!important;transition:none;animation:upd-slide 1.2s ease-in-out infinite}
+@keyframes upd-slide{0%{margin-left:-35%}100%{margin-left:100%}}
+@media (prefers-reduced-motion:reduce){.upd-tracker.indet .upd-fill{animation:none;width:100%!important;opacity:.55}.upd-fill{transition:none}}
+.upd-steps{list-style:none;margin:var(--s2) 0 0;padding:0;display:flex;gap:var(--s2) var(--s4);flex-wrap:wrap;font-size:13px;color:var(--muted)}
+.upd-steps li::before{content:"○ "}.upd-steps li.done{color:var(--ink)}.upd-steps li.done::before{content:"✓ ";color:var(--g)}
+.upd-steps li.cur{color:var(--ink);font-weight:600}.upd-steps li.cur::before{content:"● ";color:var(--b)}
+.upd-tracker.err .upd-steps li.cur::before{color:var(--r)}.upd-tracker.warn .upd-steps li.cur::before{color:var(--ywarn)}
+.upd-tracker.sched .upd-bar,.upd-tracker.sched .upd-steps,.upd-tracker.indet .upd-steps{display:none}
+.upd-tracker [hidden]{display:none!important}
+.upd-actions{margin-top:var(--s2);display:flex;gap:var(--s2);align-items:center;flex-wrap:wrap}
+</style>
+<div id="upd-tracker" class="upd-tracker" hidden>
+  <div class="upd-top"><span id="upd-stage">Update status</span><span id="upd-pct" class="muted"></span></div>
+  <div class="upd-bar" id="upd-bar" role="progressbar" aria-labelledby="upd-stage" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="upd-fill" id="upd-fill"></div></div>
+  <div id="upd-msg" class="muted" role="status" aria-live="polite"></div>
+  <ol class="upd-steps" id="upd-steps"><li data-s="queued">Queued</li><li data-s="verifying">Verify signature and checksum</li><li data-s="backing_up">Back up current install</li><li data-s="installing">Apply update</li><li data-s="restarting">Restart MMIT</li><li data-s="completed">Updated</li></ol>
+  <div class="upd-actions">
+    <form method="post" action="/about/update-install/cancel#updates" id="upd-cancel" hidden><button class="btn sm sec">Cancel scheduled install</button></form>
+    <button type="button" class="btn sm" id="upd-reload" hidden>Reload page</button>
+    <a href="/login" id="upd-signin" hidden>Sign in again</a>
+  </div>
+</div>
 {% if update_result %}<div style="margin-top:1rem">{{ update_html|safe }}</div>
 {% if update_result.status == 'update-available' and update_result.signed %}
-<form method="post" action="/about/update-check#updates" style="margin-top:0.75rem"><input type="hidden" name="action" value="download"><input type="hidden" name="pre" value="{{ '1' if update_pre else '' }}"><button class="btn sm">Download and verify</button></form>
+<form method="post" action="/about/update-check#updates" data-busy="Downloading &amp; verifying SHA-256 + Ed25519 signature…" style="margin-top:0.75rem"><input type="hidden" name="action" value="download"><input type="hidden" name="pre" value="{{ '1' if update_pre else '' }}"><button class="btn sm">Download and verify</button></form>
 {% endif %}{% endif %}
 {% if update_ready %}<div class="card" style="margin-top:1rem" id="install"><h3 style="margin-top:0">Install MMIT {{update_ready.version}} (verified)</h3>
 <p class="muted">Signature {{update_ready.key_id}} valid and SHA-256 {{update_ready.sha256[:16]}}… matches. Installing runs as a separate system service that re-verifies first; the MMIT web app never runs as root.</p>
-<form method="post" action="/about/update-install#install"><input type="hidden" name="version" value="{{update_ready.version}}"><input type="hidden" name="tzoffset" id="tzoff" value="0">
+<form method="post" action="/about/update-install#install" data-busy="Sending the install request to the upgrade service…"><input type="hidden" name="version" value="{{update_ready.version}}"><input type="hidden" name="tzoffset" id="tzoff" value="0">
 <p><label><input type="checkbox" name="ack" value="1" required> I understand: {{update_disclaimer}}</label></p>
 <p class="row" style="gap:.75rem;align-items:center;flex-wrap:wrap"><label><input type="radio" name="when" value="now" checked> Install now</label>
 <label><input type="radio" name="when" value="later"> Schedule later at <input type="datetime-local" name="at"></label>
 <button class="btn sm">Install</button></p></form>
 <script>document.getElementById('tzoff').value=new Date().getTimezoneOffset();</script></div>{% endif %}
-{% if update_state and update_state.request %}<p><b>Install requested:</b> MMIT {{update_state.request.version}} by {{update_state.request.requested_by}}.
-<form method="post" action="/about/update-install/cancel#updates" style="display:inline"><button class="btn sm sec">Cancel</button></form></p>{% endif %}
+{% if update_state and update_state.request %}<div id="upd-static"><p style="margin-bottom:0"><b>Install requested:</b> MMIT {{update_state.request.version}} by {{update_state.request.requested_by}}.</p>
+<form method="post" action="/about/update-install/cancel#updates"><button class="btn sm sec">Cancel</button></form></div>{% endif %}
 {% if update_state and update_state.result %}<p class="muted">Last install: MMIT {{update_state.result.version}}: {{update_state.result.status}} ({{update_state.result.ts}}). {{update_state.result.message}}</p>{% endif %}
+<script>
+(function(){
+var T=document.getElementById('upd-tracker');if(!T)return;
+var init={{ update_status|tojson }}||{};
+var $=function(i){return document.getElementById(i)};
+var E={stage:$('upd-stage'),pct:$('upd-pct'),bar:$('upd-bar'),fill:$('upd-fill'),msg:$('upd-msg'),steps:$('upd-steps'),cancel:$('upd-cancel'),reload:$('upd-reload'),signin:$('upd-signin'),ver:$('about-version'),stat:$('upd-static')};
+var ORDER=['queued','verifying','backing_up','installing','restarting','completed'];
+var LABEL={queued:'Queued',verifying:'Verifying',backing_up:'Backing up',installing:'Installing',restarting:'Restarting',completed:'Updated',failed:'Update failed'};
+var shown=0,lastActive='',sawActive=false,t0=0,pollT=null,tickT=null,sched=0,lastStage='';
+function setText(el,v){if(el.textContent!==v)el.textContent=v}
+function draw(o){
+  T.hidden=false;T.className='upd-tracker'+(o.mode?' '+o.mode:'');
+  setText(E.stage,o.label);
+  if(o.pct===null){E.bar.removeAttribute('aria-valuenow');E.bar.setAttribute('aria-valuetext',o.label);setText(E.pct,'')}
+  else{E.bar.setAttribute('aria-valuenow',String(o.pct));E.bar.setAttribute('aria-valuetext',o.label+' '+o.pct+'%');E.fill.style.width=o.pct+'%';setText(E.pct,o.pct+'%')}
+  setText(E.msg,o.msg);
+  var i=ORDER.indexOf(o.cur);
+  Array.prototype.forEach.call(E.steps.children,function(li,k){
+    li.className=(i>=0&&(k<i||o.cur==='completed'))?'done':(k===i?'cur':'');
+    if(k===i&&o.cur!=='completed')li.setAttribute('aria-current','step');else li.removeAttribute('aria-current')});
+  E.cancel.hidden=!o.cancel;E.reload.hidden=!o.reload;E.signin.hidden=!o.signin;
+  if(E.stat)E.stat.hidden=true;
+}
+function fmt(s){s=Math.max(0,Math.floor(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+'h ':'')+(h||m?m+'m ':'')+x+'s'}
+function schedDraw(){draw({label:'Install scheduled',pct:null,mode:'sched',cur:'queued',cancel:true,msg:'MMIT '+target+' will install at '+new Date(sched*1000).toLocaleString()+' (in '+fmt(sched-Date.now()/1000)+'). The upgrade service checks every 5 minutes. You can cancel until it starts.'})}
+var target=init.target_version||'';
+function render(j){
+  var st=j.stage,res=j.result||{},rs=res.status||'';
+  target=j.target_version||target;lastStage=st;
+  var okRes=(rs==='installed'||rs==='ok')&&(!target||res.version===target);
+  var done=st==='completed'||(sawActive&&target&&j.version===target)||(sawActive&&okRes);
+  if(done){finish('ok',j);return}
+  if(st==='failed'||(sawActive&&(rs==='failed'||rs==='refused'||rs==='rolled_back')&&!j.active)){
+    finish((j.rolled_back||rs==='rolled_back')?'warn':'err',j);return}
+  if(j.active){
+    sawActive=true;if(!t0)t0=Date.now();
+    if(j.scheduled&&j.scheduled_for){sched=j.scheduled_for;schedDraw();setPoll(15000);return}
+    sched=0;lastActive=st;shown=Math.max(shown,j.percent||0);
+    draw({label:(LABEL[st]||st)+'…',pct:shown,cur:st,msg:j.message||'',cancel:st==='queued'&&!!j.request});
+    setPoll(2000);return}
+  sawActive=false;T.hidden=true;stopAll();
+}
+function finish(kind,j){
+  stopAll();var v=j.target_version||j.version;
+  if(kind==='ok'){shown=100;draw({label:'Updated',pct:100,mode:'ok',cur:'completed',reload:true,msg:'100% — Updated to v'+v+'!'});if(E.ver&&j.version)setText(E.ver,j.version)}
+  else{draw({label:kind==='warn'?'Update rolled back':'Update failed',pct:Math.max(shown,j.percent||0),mode:kind,cur:lastActive,reload:true,msg:j.message||(j.result&&j.result.message)||'The update failed.'})}
+}
+function stopAll(){clearTimeout(pollT);clearInterval(tickT);pollT=tickT=null}
+function setPoll(ms){clearTimeout(pollT);pollT=setTimeout(poll,ms);clearInterval(tickT);tickT=null;if(sched)tickT=setInterval(schedDraw,1000)}
+function lost(){
+  if(sched||!sawActive){setPoll(sched?15000:5000);return}
+  shown=Math.max(shown,92);
+  var secs=Math.round((Date.now()-t0)/1000);
+  if(secs>900){draw({label:'Still waiting',pct:shown,mode:'warn',cur:'restarting',reload:true,msg:'MMIT has not come back after 15 minutes. On the server check: systemctl status mmit, and data/updates/install-<version>.log.'});setPoll(5000);return}
+  draw({label:'Restarting…',pct:shown,cur:'restarting',msg:'Restarting MMIT service — waiting for server to come back online… ('+fmt(secs)+')'});
+  setPoll(2000);
+}
+function poll(){
+  fetch('/about/update-status',{cache:'no-store',credentials:'same-origin',headers:{'Accept':'application/json'}}).then(function(r){
+    if(r.status===502||r.status===503||r.status===504||r.status===0){lost();return}
+    if(r.status===401){stopAll();draw({label:'Signed out',pct:Math.max(shown,92),mode:'warn',cur:'restarting',signin:true,msg:'Your session ended while MMIT restarted. Sign in again to see the result.'});return}
+    if(r.status===403){stopAll();return}
+    if(!r.ok){lost();return}
+    return r.json().then(render,lost);
+  },lost);
+}
+var cardBtns=function(){return Array.prototype.slice.call(T.closest('.card').querySelectorAll('button'))};
+Array.prototype.forEach.call(document.querySelectorAll('form[data-busy]'),function(f){f.addEventListener('submit',function(e){
+  if(f.getAttribute('data-sent')){e.preventDefault();return}
+  f.setAttribute('data-sent','1');stopAll();
+  draw({label:f.getAttribute('data-busy').replace(/…$/,''),pct:null,mode:'indet',cur:'',msg:f.getAttribute('data-busy')});
+  setTimeout(function(){cardBtns().forEach(function(b){b.disabled=true})},0);
+})});
+function start(){
+  var recent=init.updated_at&&(init.now-init.updated_at)<900;
+  if(init.active||((init.stage==='completed'||init.stage==='failed')&&recent))render(init);
+}
+window.addEventListener('pageshow',function(ev){if(!ev.persisted)return;
+  Array.prototype.forEach.call(document.querySelectorAll('form[data-busy]'),function(f){f.removeAttribute('data-sent')});
+  cardBtns().forEach(function(b){b.disabled=false});T.hidden=true;T.className='upd-tracker';start()});
+E.reload.addEventListener('click',function(){location.assign('/about?updated=1#updates')});
+start();
+})();
+</script>
 </div>
 {% endif %}
 

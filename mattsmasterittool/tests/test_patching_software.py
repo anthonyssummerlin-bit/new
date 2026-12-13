@@ -15,10 +15,11 @@ def ok(m): print("PASS", m)
 adm = {"username": "x", "is_platform_admin": True, "is_admin": True, "group_list": ["Admin"]}
 M = nav.menu_for(adm, "/dcim/pdus")
 for s in M["sections"]:
-    assert set(s) == {"name", "key", "links", "open"}, s.keys()
-    labels = [l for _h, l in s["links"]]; assert labels == sorted(labels, key=str.lower), (s["name"], labels)
-assert [s["name"] for s in M["sections"]] == ["Service Desk", "Assets & Network", "Monitoring", "Security & Compliance", "Operations", "Reports", "Admin"]
-assert all(len(i) == 3 for _n, _k, it in nav.NAV for i in it); assert M["active"][0] == "/dcim/pdus" and [s["name"] for s in M["sections"] if s["open"]] == ["Assets & Network"]
+    assert set(s) == {"name", "key", "links", "subs", "open"}, s.keys()
+    for b in s["subs"]:
+        labels = [l for _h, l in b["links"]]; assert labels == sorted(labels, key=str.lower), (s["name"], b["name"], labels)
+assert [s["name"] for s in M["sections"]] == ["Service Desk", "Inventory", "Operate", "Security & Compliance", "Reports & Finance", "Admin"]
+assert all(len(i) == 3 for _n, _k, it in nav.NAV for i in it); assert M["active"][0] == "/dcim/pdus" and [s["name"] for s in M["sections"] if s["open"]] == ["Inventory"]
 allh = {h for _n, _k, it in nav.NAV for h, _l, _g in it}; assert {"/software", "/patching"} <= allh
 assert "More (" not in open(ROOT + "/app/templates/base.html").read() and 'details class="more"' not in open(ROOT + "/app/templates/base.html").read()
 ok("sidebar: one alphabetical list per section, no More (N) sub-expander; Software inventory + Server patching listed")

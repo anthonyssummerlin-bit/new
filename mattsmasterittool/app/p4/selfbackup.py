@@ -186,7 +186,8 @@ def _tok_ok(auth):
     return bool(h) and auth.startswith("Bearer ") and secrets.compare_digest(hashlib.sha256(auth[7:].encode()).hexdigest(), h)
 @router.get("/ha/snapshot")
 def snapshot(authorization: str = Header("")):
-    if role() != "primary" or not _tok_ok(authorization): raise HTTPException(403)
+    if role() != "primary" or not _tok_ok(authorization):
+        raise HTTPException(403, "HA snapshot: this is a machine endpoint for the warm standby. It needs the standby's bearer token and answers only on the primary node; it is not a page for signed-in users.")
     data = encrypt(build_archive(), authorization[7:]); ex("INSERT INTO audit(ts,who,action) VALUES(?,?,?)", (now(), "ha-standby", "HA snapshot served to standby"))
     return Response(data, media_type="application/octet-stream")
 @router.get("/ha/health")

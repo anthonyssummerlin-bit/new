@@ -140,6 +140,98 @@ def cancel_install() -> bool:
     return False
 
 
+# ---- live install status (read-only; the root helper writes install-progress.json, the web app only reads it) ----
+STAGES = {  # stage -> (percent, default message); order = checklist order in About
+    "queued": (10, "Waiting for the upgrade service / scheduled time"),
+    "verifying": (25, "Re-verifying Ed25519 signature and SHA-256 checksum"),
+    "backing_up": (45, "Backing up current installation"),
+    "installing": (70, "Extracting and applying update"),
+    "restarting": (90, "Restarting MMIT service"),
+    "completed": (100, "Update complete"),
+    "failed": (100, "Update failed"),
+}
+ACTIVE_STAGES = ("queued", "verifying", "backing_up", "installing", "restarting")
+STALL_SECONDS = 30 * 60      # an active stage that has not been refreshed for this long is reported as stalled
+RECENT_SECONDS = 15 * 60     # the finished banner is shown on page load for this long
+_OK_RESULTS = ("installed", "ok")
+_BAD_RESULTS = ("failed", "refused", "rolled_back")
+
+
+def _read_json(p):
+    try:
+        j = json.loads(Path(p).read_text())
+        return j if isinstance(j, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def _int(v, default=0):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _iso_epoch(ts):
+    import calendar
+    import time
+    try:
+        return calendar.timegm(time.strptime(str(ts), "%Y-%m-%dT%H:%M:%SZ"))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _clip(v, n=400):
+    return str(v if v is not None else "")[:n]
+
+
+def install_status(now_epoch=None) -> dict:
+    """What the About page shows for an install: current version, stage, percent, message, target and schedule.
+
+    Pure read of install-request.json, install-result.json and install-progress.json (any of them may be missing or
+    malformed). Never raises."""
+    import time
+    now = int(now_epoch or time.time())
+    ud = updates_dir()
+    req, res, prog = (_read_json(ud / f"install-{k}.json") for k in ("request", "result", "progress"))
+    out = {"version": meta.APP_VERSION, "stage": "idle", "percent": 0, "message": "", "target_version": None, "scheduled_for": None,
+           "scheduled": False, "active": False, "rolled_back": False, "updated_at": None, "now": now, "request": None, "result": None}
+    if res:
+        out["result"] = {"version": _clip(res.get("version"), 64), "status": _clip(res.get("status"), 32), "ts": _clip(res.get("ts"), 40), "message": _clip(res.get("message"))}
+    if req and req.get("version"):
+        when = _int(req.get("when"))
+        out["request"] = {"version": _clip(req.get("version"), 64), "requested_by": _clip(req.get("requested_by"), 80), "requested_at": _int(req.get("requested_at")), "when": when}
+        out["target_version"] = out["request"]["version"]
+        out["updated_at"] = out["request"]["requested_at"] or None
+        out["stage"], out["percent"], out["active"] = "queued", STAGES["queued"][0], True
+        if when > now:
+            out["scheduled"], out["scheduled_for"] = True, when
+            out["message"] = "Install scheduled. You can cancel it until it starts."
+        else:
+            out["message"] = "Waiting for the upgrade service (a scheduled request can take up to 5 minutes)." if when and when < now - 30 else STAGES["queued"][1]
+        return out
+    stage = str(prog.get("stage")) if prog else ""
+    if prog and stage in STAGES:
+        upd = _int(prog.get("updated"), 0) or _iso_epoch(prog.get("ts"))
+        pct = max(0, min(100, _int(prog.get("percent"), STAGES[stage][0])))
+        out.update(stage=stage, percent=pct, message=_clip(prog.get("message")) or STAGES[stage][1], target_version=_clip(prog.get("version"), 64) or None,
+                   updated_at=upd or None, rolled_back=bool(prog.get("rolled_back")))
+    elif res and res.get("status") == "running":   # an older helper that only writes install-result.json
+        out.update(stage="installing", percent=60, message="Installing (upgrade service is running)", target_version=_clip(res.get("version"), 64) or None,
+                   updated_at=_iso_epoch(res.get("ts")) or None)
+    elif res and res.get("status") in _OK_RESULTS + _BAD_RESULTS:
+        ok = res.get("status") in _OK_RESULTS
+        out.update(stage="completed" if ok else "failed", percent=100, message=_clip(res.get("message")) or STAGES["completed" if ok else "failed"][1],
+                   target_version=_clip(res.get("version"), 64) or None, updated_at=_iso_epoch(res.get("ts")) or None)
+    if out["stage"] in ACTIVE_STAGES:
+        out["active"] = True
+        if out["updated_at"] and now - out["updated_at"] > STALL_SECONDS:
+            out.update(stage="failed", active=False, message="The upgrade service stopped reporting progress. Check install-<version>.log in the data/updates folder.")
+    if out["stage"] == "completed" and not out["message"]:
+        out["message"] = f"Updated to v{out['target_version'] or out['version']}"
+    return out
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m app.updates", description="Check for, download and verify a newer MMIT release (only when you run it)")
     p.add_argument("--pre", action="store_true", help="include pre-releases")

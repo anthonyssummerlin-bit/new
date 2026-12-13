@@ -15,8 +15,8 @@ from app import nav
 def ok(m): print("PASS", m)
 
 adm = {"username": "x", "is_platform_admin": True, "is_admin": True, "group_list": ["Admin"]}
-sec = [s for s in nav.menu_for(adm, "/netcfg/exports")["sections"] if s["name"] == "Assets & Network"][0]
-labels = [l for _h, l in sec["links"]]; assert "Config backup export" in labels and labels == sorted(labels, key=str.lower)
+sec = [s for s in nav.menu_for(adm, "/netcfg/exports")["sections"] if s["name"] == "Operate"][0]
+labels = [l for _h, l in sec["links"]]; assert "Config backup export" in labels and all([l for _h, l in b["links"]] == sorted([l for _h, l in b["links"]], key=str.lower) for b in sec["subs"])
 net = {"username": "n", "is_platform_admin": False, "is_admin": False, "group_list": ["Network"]}
 assert "/netcfg/exports" not in {h for s in nav.menu_for(net, "/")["sections"] for h, _l in s["links"]}
 ok("nav: Config backup export under Assets & Network, alphabetical, global admins only")

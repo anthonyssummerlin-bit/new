@@ -13,6 +13,7 @@ root-only folder, checks it again with root-owned code and the pinned release ke
 | Download and verify | web app | SHA256SUMS must carry a valid Ed25519 signature from the pinned key; the package must match its SHA-256 |
 | Install (disclaimer + now/later) | web app | Global admin only; writes `data/updates/install-request.json` (version, hash, time, who) |
 | `mmit-update.path` / `mmit-update.timer` | systemd | Starts the helper when the request file changes / every 5 min for scheduled requests; does nothing without a request |
+| `data/updates/install-progress.json` | written by root, read by the web app | Stage / percent / message for About's live progress bar (`GET /about/update-status`, global admins only) |
 | `/usr/local/sbin/mmit-update-apply` | root | Copies the package to a root-only temp folder, re-verifies it with `/usr/local/lib/mmit-update/verify.py` (root-owned copy of the shared module and the pinned key), then runs `upgrade.sh` (backup, health check, rollback) and writes the result |
 
 ## Automated tests (all pass)
@@ -21,6 +22,8 @@ root-only folder, checks it again with root-owned code and the pinned release ke
 |---|---|
 | `tests/test_update_install.py` | Install is hidden until there is a verified download; no request without the disclaimer; only the verified version can be requested; a package changed on disk after verification is refused (hash mismatch); Schedule later needs a future time and saves the time and hash; a scheduled install can be cancelled; the web service runs as the service account, not root; the root verifier accepts a correctly signed package and rejects a hash mismatch, a signature from an unpinned key and a missing signature |
 | `tests/test_updates.py`, `tests/test_toolupdate.py` | Signed download accepted, tampered package refused, offline message (4 + 18 passed) |
+| `tests/test_update_status.py` | `/about/update-status` is admin-only JSON; every stage (queued 10, verifying 25, backing_up 45, installing 70, restarting 90, completed 100, failed / rolled back) is reported; stalled, malformed, missing and older-helper state never raises; the real root helper and `upgrade.sh` write progress atomically |
+| `tests/e2e_update_progress_browser.py` | headless Chrome drives the bar through every stage, a simulated restart (connection refused, 502/503/504), the 100% finish, failure (amber / red), scheduled countdown + Cancel, the immediate busy bar and double-submit protection; zero page errors |
 | `tests/e2e_update_check.py` | The About page makes no request on its own; the click checks once; non-admins can't check or see the button |
 
 ## Live checks on the TEST server

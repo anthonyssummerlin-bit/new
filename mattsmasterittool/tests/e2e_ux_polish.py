@@ -1,4 +1,4 @@
-"""UX polish pass (RS-77): role-aware menu matches page permissions, menu labels render once-escaped, Home pinned,
+"""UX polish pass: role-aware menu matches page permissions, menu labels render once-escaped, Home pinned,
 global search is tenant-scoped, New ticket form works and stays in the tenant, dead empty-state links gone,
 friendly 403 wording, honest dashboard device tiles, footer version/build/time zone. Usage: BASE."""
 import os, re, sys, html, httpx

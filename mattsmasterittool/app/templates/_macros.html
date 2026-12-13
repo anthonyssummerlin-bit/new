@@ -1,4 +1,4 @@
-{% macro exports(name, extra=[]) %}{% if not (u is defined and u and not can_open(u, "/export/" ~ name)) %}<span class="exports row">Export:
-<a class="btn sec sm" href="/export/{{name}}?fmt=xlsx">Excel</a><a class="btn sec sm" href="/export/{{name}}?fmt=csv">CSV</a><a class="btn sec sm" href="/export/{{name}}?fmt=pdf">PDF</a>
-{% for f,l in extra %}<a class="btn sec sm" href="/export/{{name}}?fmt={{f}}">{{l}}</a>{% endfor %}</span>{% endif %}{% endmacro %}
+{% macro exports(name, extra=[]) %}{% if not (u is defined and u and not can_open(u, "/export/" ~ name)) %}<span class="exports row"><details class="rel xmenu"><summary class="btn sec sm" aria-label="Export">Export ▾</summary><div class="menu">
+<a href="/export/{{name}}?fmt=csv">CSV</a><a href="/export/{{name}}?fmt=xlsx">Excel (XLSX)</a><a href="/api/{{name}}" download="{{name}}.json">JSON</a><a href="/export/{{name}}?fmt=pdf">PDF</a>
+{% for f,l in extra %}<a href="/export/{{name}}?fmt={{f}}">{{l}}</a>{% endfor %}</div></details></span>{% endif %}{% endmacro %}
 {% macro pill(color, text) %}<span class="pill {{color}}">{{text}}</span>{% endmacro %}

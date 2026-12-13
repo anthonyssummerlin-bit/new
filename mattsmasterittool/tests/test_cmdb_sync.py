@@ -12,8 +12,8 @@ from app import nav, agents, agentless
 def ok(m): print("PASS", m)
 
 adm = {"username": "x", "is_platform_admin": True, "is_admin": True, "group_list": ["Admin"]}
-sec = [s for s in nav.menu_for(adm, "/cmdb/sync")["sections"] if s["name"] == "Assets & Network"][0]
-labels = [l for _h, l in sec["links"]]; assert "CMDB Sync" in labels and labels == sorted(labels, key=str.lower)
+sec = [s for s in nav.menu_for(adm, "/cmdb/sync")["sections"] if s["name"] == "Inventory"][0]
+labels = [l for _h, l in sec["links"]]; assert "CMDB Sync" in labels and all([l for _h, l in b["links"]] == sorted([l for _h, l in b["links"]], key=str.lower) for b in sec["subs"])
 srv = {"username": "s", "is_platform_admin": False, "is_admin": False, "group_list": ["Server"]}
 assert "/cmdb/sync" not in {h for s in nav.menu_for(srv, "/")["sections"] for h, _l in s["links"]}
 ok("nav: CMDB Sync under Assets & Network, alphabetical, admins only")

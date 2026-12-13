@@ -376,7 +376,7 @@ class PanOS(Adapter):
     def install_signed(self, bundle):
         """Import the issuing chain (root first), then the CA-signed certificate onto the key PAN-OS generated (same
         certificate-name). The chain must come first: PAN-OS validates the chain on import, and on a FIPS-CC firewall
-        (seen on 12.1.9, RS-121) a leaf whose CAs are not on the device yet is refused with "Certificate chain cannot
+        (seen on 12.1.9) a leaf whose CAs are not on the device yet is refused with "Certificate chain cannot
         be validated, required CAs not found"."""
         cas = self._trust_anchors(bundle)
         for ca in cas:

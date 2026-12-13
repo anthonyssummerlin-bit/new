@@ -27,6 +27,14 @@ app.add_middleware(sec.SessionIdleMiddleware)
 app.add_middleware(SessionMiddleware, secret_key=open(secret_file).read().strip(), max_age=8 * 3600,
                    same_site="lax", https_only=_https_only)
 T = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
+from fastapi.staticfiles import StaticFiles
+class _CachedStatic(StaticFiles):
+    """/static: the stylesheet and palette script (versioned URLs, so a long cache is safe)."""
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        if r.status_code == 200: r.headers["Cache-Control"] = "public, max-age=604800"
+        return r
+app.mount("/static", _CachedStatic(directory=os.path.join(os.path.dirname(__file__), "static")), name="static")
 SLA_HOURS = {"P1": 4, "P2": 8, "P3": 24, "P4": 72}
 
 @app.on_event("startup")
@@ -130,6 +138,9 @@ STATUS_COLOR = {"up": "green", "warn": "yellow", "down": "red", "unknown": "grey
 T.env.globals["STATUS_COLOR"] = STATUS_COLOR
 from . import nav as _nav
 T.env.globals["menu_for"] = _nav.menu_for
+T.env.globals["palette_items"] = _nav.palette_items
+from .meta import APP_VERSION as _APPV
+T.env.globals["asset_v"] = _APPV
 def _scan_schedules():
     from . import scanner; return scanner.schedule_summary()
 T.env.globals["scan_schedules"] = _scan_schedules
@@ -351,9 +362,46 @@ def home(request: Request, u=Depends(user)):
             from .p4 import onboard as _ob; setup = _ob.checklist_progress(u)
         except Exception: setup = None
     first_visit = not q("SELECT 1 FROM audit WHERE who=? AND action='login' LIMIT 1", (u["username"],))
+    exec_ = _home_exec(u, mst, comp)
     return render(request, "dashboard.html", u, greeting="Welcome to MMIT" if first_visit else "Welcome back", st=st, mst=mst, last_check=max(seen) if seen else None, demo_n=demo_n, setup=setup,
                   as_of=dt.datetime.now().strftime("%Y-%m-%d %H:%M"), vul=vul, tickets=tickets, breached=breached, pct=pct, comp=comp, eol=eol,
-                  changes=changes, eol_cost=eol_cost, alerts_=q("SELECT * FROM alerts ORDER BY id DESC LIMIT 6"), n_assets=len(assets), **_p2_tiles())
+                  changes=changes, eol_cost=eol_cost, ex_=exec_, alerts_=q("SELECT * FROM alerts ORDER BY id DESC LIMIT 6"), n_assets=len(assets), **_p2_tiles())
+
+def _home_exec(u, mst, comp):
+    """Executive Home (0.36.0): the four health numbers, the patch backlog and the 4-step Getting Started state."""
+    out = {"np_pending": 0, "np_devices": 0, "srv_pending": 0, "srv_n": 0, "comp_fail": 0, "steps": [], "show_start": False}
+    try:
+        from .p4 import netpatch as _np
+        rows = _np.devices(); out["np_devices"] = len(rows)
+        out["np_pending"] = sum(1 for r in rows if r["compliance"] in ("Behind Baseline", "Update Available"))
+    except Exception: pass
+    try:
+        from .p4 import patching as _pt
+        srv = _pt.servers(); out["srv_n"] = len(srv)
+        out["srv_pending"] = sum(1 for r in srv if int(r.get("pending_total") or 0) > 0)
+    except Exception: pass
+    try: out["comp_fail"] = q("SELECT COUNT(*) n FROM findings WHERE status='Open' AND COALESCE(kind,'vuln')='compliance'", one=True)["n"] + int(comp.get("f") or 0)
+    except Exception: out["comp_fail"] = int(comp.get("f") or 0)
+    if u.get("is_platform_admin"):
+        def n(sql):
+            try: return (q(sql, one=True) or {}).get("n", 0) or 0
+            except Exception: return 0
+        real = n("SELECT COUNT(*) n FROM assets WHERE COALESCE(demo,0)=0")
+        monitored = n("SELECT COUNT(*) n FROM agents WHERE revoked=0") + n("SELECT COUNT(*) n FROM assets WHERE (snmp_v3 IS NOT NULL AND snmp_v3!='') OR snmp_cred_id IS NOT NULL") + n("SELECT COUNT(*) n FROM device_creds WHERE enabled=1")
+        baseline = n("SELECT COUNT(*) n FROM network_patch_baselines") + n("SELECT COUNT(*) n FROM patch_groups")
+        checked = n("SELECT COUNT(*) n FROM scan_jobs") + n("SELECT COUNT(*) n FROM checklist")
+        out["steps"] = [dict(t="Add your devices", d="Add assets or import a CMDB CSV", h="/assets", done=bool(real)),
+                        dict(t="Connect monitoring", d="Agent, API/SSH or SNMPv3 on a device", h="/monitoring", done=bool(monitored)),
+                        dict(t="Set a patch baseline", d="Network target versions or a server patch group", h="/netpatch?tab=baselines", done=bool(baseline)),
+                        dict(t="Run your first compliance check", d="A scan or a CIS / STIG checklist", h="/scans", done=bool(checked))]
+        dismissed = (q("SELECT v FROM settings WHERE k=?", (f"home_start_dismissed:{u['username']}",), one=True) or {}).get("v")
+        out["show_start"] = not dismissed and not all(s["done"] for s in out["steps"])
+    return out
+
+@app.post("/home/getting-started/dismiss")
+def home_start_dismiss(u=Depends(user)):
+    ex("INSERT INTO settings(k,v) VALUES(?, '1') ON CONFLICT(k) DO UPDATE SET v='1'", (f"home_start_dismissed:{u['username']}",))
+    return RedirectResponse("/", 303)
 
 @app.get("/search", response_class=HTMLResponse)
 def global_search(request: Request, u=Depends(user)):

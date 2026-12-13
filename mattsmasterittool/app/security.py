@@ -238,7 +238,7 @@ class SessionIdleMiddleware(BaseHTTPMiddleware):
         except AssertionError:
             return await call_next(request)
         path = request.url.path or "/"
-        if path.startswith("/login") or path.startswith("/setup/first-admin") or path in ("/health", "/status", "/about", "/legal"):
+        if path.startswith("/static/") or path.startswith("/login") or path.startswith("/setup/first-admin") or path in ("/health", "/status", "/about", "/legal"):
             return await call_next(request)
         if sess.get("uid") and session_idle_expired(sess):
             sess.clear()

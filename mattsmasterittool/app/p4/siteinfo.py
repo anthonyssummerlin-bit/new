@@ -90,8 +90,20 @@ def _about(request, u, msg, result, pre):
                   update_result=result, update_html=_tu.render_html(result) if result else "", update_pre=pre,
                   latest_url=_upd.LATEST_URL, update_kind=_upd.detect_kind(),
                   update_ready=_upd.verified_ready() if (u and _is_global_admin(u)) else None,
-                  update_state=_upd.install_state() if (u and _is_global_admin(u)) else {}, update_disclaimer=_upd.DISCLAIMER,
+                  update_state=_upd.install_state() if (u and _is_global_admin(u)) else {}, update_status=_upd.install_status() if (u and _is_global_admin(u)) else {}, update_disclaimer=_upd.DISCLAIMER,
                   is_ga=_is_global_admin(u) if u else False)
+
+
+@router.get("/about/update-status")
+def update_status(request: Request, u=Depends(optional_user)):
+    """Live install progress for the About page (global admins only; JSON, never cached). Read-only: the root helper writes the state."""
+    from fastapi.responses import JSONResponse
+    hdr = {"Cache-Control": "no-store"}
+    if not u:
+        return JSONResponse({"error": "login", "message": "Sign in to see update status."}, status_code=401, headers=hdr)
+    if not _is_global_admin(u):
+        return JSONResponse({"error": "forbidden", "message": "Global administrator only"}, status_code=403, headers=hdr)
+    return JSONResponse(_upd.install_status(), headers=hdr)
 
 
 @router.post("/about/update-check", response_class=HTMLResponse)

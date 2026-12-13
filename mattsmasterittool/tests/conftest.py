@@ -13,6 +13,11 @@ import sys
 import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+# Files collected in this process (def test_...) share one interpreter: give them a throwaway DATA_DIR / ITOPS_DB before
+# anything imports app.db, so a fresh clone (no data/ folder yet) never opens data/itops.db.
+import tempfile as _tf
+_D = _tf.mkdtemp(prefix="mmit-pytest-")
+os.environ.setdefault("DATA_DIR", _D); os.environ.setdefault("ITOPS_DB", os.path.join(_D, "itops.db"))
 collect_ignore_glob = ["e2e_*.py", "*_test.py"]
 
 

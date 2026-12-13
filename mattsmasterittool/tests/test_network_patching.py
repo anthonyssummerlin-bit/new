@@ -34,7 +34,7 @@ rb = N.runbook({"id": 7, "vendor": "panos", "current_version": "10.2.9", "target
 assert "Pre-flight checks" in rb and "Post-flight checks" in rb and "passive peer first" in rb and "pano1" in rb and "does not push firmware" in rb
 ok("pure: version parse/compare, 15 vendors alphabetical, detection, compliance states, model-specific baselines, checklists + runbooks")
 
-# ---- RS-146: every vendor runbook is operator-ready (pre-flight, upgrade, post-flight, rollback, limitations)
+# ---- every vendor runbook is operator-ready (pre-flight, upgrade, post-flight, rollback, limitations)
 SECTIONS = ("Pre-flight checks:", "Upgrade steps:", "Post-flight checks:", "Rollback", "Rollback commands:", "Vendor limitations:")
 for v in N.VENDOR_ORDER:
     rb = N.runbook({"id": 9, "vendor": v, "current_version": "1.0.0", "target_version": "2.0.0", "status": "approved"}, {"name": "dev-" + v})
@@ -56,12 +56,12 @@ assert "beadm activate" in N.runbook({"vendor": "pfsense"}, {"name": "p"}) and "
 assert "FMC" in N.runbook({"vendor": "cisco_ftd"}, {"name": "t"}) and "Simulated / runbook only" in N.runbook({"vendor": "ubiquiti"}, {"name": "u"})
 assert [N.VENDORS[k][0] for k in N.VENDOR_ORDER if k in N.VENDOR_DETAIL] == labels
 assert N.detail_section("") == "" and N.detail_section("unknown") == ""
-ok("RS-146: all 15 vendor runbooks (alphabetical) carry pre-flight CLI/GUI, vendor upgrade sequence, post-flight verification, rollback commands and limitations")
+ok("all 15 vendor runbooks (alphabetical) carry pre-flight CLI/GUI, vendor upgrade sequence, post-flight verification, rollback commands and limitations")
 
 # ---- nav
 M = nav.menu_for({"username": "x", "is_platform_admin": True, "group_list": ["Admin"]}, "/netpatch")
-ops = next(s for s in M["sections"] if s["name"] == "Operations"); L = [l for _h, l in ops["links"]]
-assert "Network patching" in L and L == sorted(L, key=str.lower) and M["active"][0] == "/netpatch"
+ops = next(s for s in M["sections"] if s["name"] == "Operate"); L = [l for _h, l in ops["links"]]
+assert "Network patching" in L and all([l for _h, l in b["links"]] == sorted([l for _h, l in b["links"]], key=str.lower) for b in ops["subs"]) and L[:2] == ["Network patching", "Server patching"] and M["active"][0] == "/netpatch"
 ok("sidebar: Network patching in Operations, alphabetical, active on /netpatch")
 
 with TestClient(app, raise_server_exceptions=True) as c:

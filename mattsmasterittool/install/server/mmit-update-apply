@@ -7,7 +7,7 @@
 # root-owned code and the pinned key (/usr/local/lib/mmit-update), and only then the safe upgrade script runs.
 set -eu
 APP="${MMIT_APP:-/opt/mmit}"; UPD="${MMIT_UPDATE_DATA:-$APP/data/updates}"; LIB="${MMIT_UPDATE_LIB:-/usr/local/lib/mmit-update}"
-REQ="$UPD/install-request.json"; RES="$UPD/install-result.json"; PY=/usr/bin/python3
+REQ="$UPD/install-request.json"; RES="$UPD/install-result.json"; PRG="$UPD/install-progress.json"; PY=/usr/bin/python3
 [ -f "$REQ" ] || exit 0
 eval "$("$PY" - "$REQ" <<'PY'
 import json, re, sys, time
@@ -17,15 +17,24 @@ if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?", v): v = ""
 print(f"VER='{v}'; WHEN={w}; NOW={int(time.time())}")
 PY
 )"
-result() { printf '{"version":"%s","ts":"%s","status":"%s","message":"%s"}\n' "$VER" "$(date -u +%FT%TZ)" "$1" "$2" > "$RES.tmp"; mv "$RES.tmp" "$RES"; chmod 644 "$RES"; }
-[ -n "$VER" ] || { result refused "bad version in request"; rm -f "$REQ"; exit 1; }
+# Atomic, symlink-safe write of one small file in the (mmit-owned) updates folder: a fresh temp name, O_EXCL create, rename.
+put() { _t="$1.$$.tmp"; rm -f "$_t"; ( set -C; printf '%s\n' "$2" > "$_t" ) && chmod 644 "$_t" && mv -f "$_t" "$1" || rm -f "$_t"; }
+# Live progress for About (read-only for the web app): stage, percent, message. rolled_back=true only after a failed upgrade restored the snapshot.
+progress() { put "$PRG" "$(printf '{"version":"%s","stage":"%s","percent":%s,"message":"%s","updated":%s,"ts":"%s","rolled_back":%s}' "$VER" "$1" "$2" "$3" "$(date +%s)" "$(date -u +%FT%TZ)" "${4:-false}")"; }
+result() { put "$RES" "$(printf '{"version":"%s","ts":"%s","status":"%s","message":"%s"}' "$VER" "$(date -u +%FT%TZ)" "$1" "$2")"; }
+[ -n "$VER" ] || { result refused "bad version in request"; progress failed 100 "Bad version in the install request"; rm -f "$REQ"; exit 1; }
 [ "$WHEN" -le "$NOW" ] || exit 0          # scheduled for later: the timer comes back
 D="$UPD/$VER"
-[ -f "$D/mmit-src-$VER.tar.gz" ] || { result refused "package missing: download and verify again"; rm -f "$REQ"; exit 1; }
-rm -f "$REQ"; result running "re-verifying signature and hash"
+[ -f "$D/mmit-src-$VER.tar.gz" ] || { result refused "package missing: download and verify again"; progress failed 100 "Package missing: download and verify again"; rm -f "$REQ"; exit 1; }
+rm -f "$REQ"; result running "re-verifying signature and hash"; progress verifying 25 "Re-verifying Ed25519 signature and SHA-256 checksum"
 W=$(mktemp -d /var/tmp/mmit-update-XXXXXX); chmod 700 "$W"; trap 'rm -rf "$W"' EXIT
-cp "$D/SHA256SUMS" "$D/SHA256SUMS.sig" "$D/mmit-src-$VER.tar.gz" "$W/" 2>/dev/null || { result refused "package files missing"; exit 1; }
-"$PY" "$LIB/verify.py" "$W" "$VER" >/dev/null 2>&1 || { result refused "signature or SHA-256 check failed (root re-verify); nothing installed"; exit 1; }
+cp "$D/SHA256SUMS" "$D/SHA256SUMS.sig" "$D/mmit-src-$VER.tar.gz" "$W/" 2>/dev/null || { result refused "package files missing"; progress failed 100 "Package files missing: download and verify again"; exit 1; }
+"$PY" "$LIB/verify.py" "$W" "$VER" >/dev/null 2>&1 || { result refused "signature or SHA-256 check failed (root re-verify); nothing installed"; progress failed 100 "Signature or SHA-256 check failed on re-verify. Nothing was installed."; exit 1; }
 mkdir "$W/src"; tar -xzf "$W/mmit-src-$VER.tar.gz" -C "$W/src"
-if MMIT_ACCEPT_LICENSE=yes bash "$W/src/mmit-src-$VER/install/server/upgrade.sh" > "$UPD/install-$VER.log" 2>&1; then result installed "MMIT $VER installed (upgrade log: install-$VER.log)"
-else result failed "upgrade script failed and rolled back; see install-$VER.log"; fi
+if MMIT_PROGRESS_FILE="$PRG" MMIT_ACCEPT_LICENSE=yes bash "$W/src/mmit-src-$VER/install/server/upgrade.sh" > "$UPD/install-$VER.log" 2>&1; then
+  progress completed 100 "Updated to v$VER"; result installed "MMIT $VER installed (upgrade log: install-$VER.log)"
+else
+  if grep -q 'ROLLBACK:' "$UPD/install-$VER.log" 2>/dev/null; then progress failed 100 "Upgrade failed; rolled back to the previous version. See install-$VER.log" true
+  else progress failed 100 "Upgrade failed before changing anything or could not be rolled back. See install-$VER.log" false; fi
+  result failed "upgrade script failed and rolled back; see install-$VER.log"
+fi

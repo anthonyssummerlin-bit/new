@@ -32,6 +32,7 @@ assert r.status_code == 400 and "Please check your input" in r.text and "Go back
 
 # phone layout + list tools are in the shell
 t = adm.get("/assets").text
-assert "@media (max-width:640px)" in t and "table.stack" in t and "list-tools" in t and 'class="mbrand"' in t; ok("phone layout: stacked list cards, compact top bar")
-assert 'class="tl"' in t and 'class="uname"' in t; ok("theme labels and user name collapse on phones")
+css = adm.get("/static/mmit.css").text  # 0.36: shell CSS lives in the cached static stylesheet
+assert "mmit.css" in t and "@media (max-width:640px)" in css and "table.stack" in css and "list-tools" in t and 'class="mbrand"' in t; ok("phone layout: stacked list cards, compact top bar")
+assert 'class="uname"' in t and "umenu" in t; ok("theme picker lives in the user menu; user name collapses on phones")
 db.execute("DELETE FROM changes WHERE title='UX2 e2e change'"); db.commit(); print("ALL UX POLISH 2 PASS")
