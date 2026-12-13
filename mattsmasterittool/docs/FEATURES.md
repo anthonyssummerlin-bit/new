@@ -217,7 +217,7 @@ Two tunnel types. **Managed <-> Managed**: Side A and Side B are CMDB firewalls 
 - Installed software lands in asset_packages (shared with credentialed scans) and shows on the CMDB asset page with a Patch status card. /software: By Software and By Server views, name / server / patch group / OS / publisher filters, CSV export.
 - Patch groups with maintenance window, OS scope and reboot policy; automatic schedules off by default. Compliance = 0 pending security updates; Patch Compliance CSV.
 - Jobs: Refresh inventory, Dry-run / preview (simulation only) and Queue patch run (typed confirmation; host must opt in with MMIT_ENABLE_PATCHING=1 at agent install). Agents pull jobs on check-in; results and full output are kept in patch history. Create Change Request drafts a change with the pending update list.
-- Network-device patching (firewalls, switches, routers) is a separate future phase.
+- Network-device patching (firewalls, switches, routers) lives in Network patching (/netpatch): vendor baselines, patch groups with rollout rings, approval-gated upgrade plans with pre/post-flight checklists and runbooks, the Panorama-before-firewall guardrail and CSV / JSON reports. Palo Alto PAN-OS and Panorama plans can also be executed over the XML API: hop planner (base `.0` images, multi-release steps, downgrades), read-only dry-run pre-flight, gated upgrade / downgrade (typed confirmation) with live step progress, solo firewalls on their own API and Panorama-managed firewalls only through Panorama (Panorama first); other vendors are runbook + compliance (Ubiquiti simulated).
 
 ## DCIM (`/dcim`)
 Sites → rooms (cooling kW) → rows → racks (U height, optional kW budget). Rack page: front/rear elevation; drag devices to move them

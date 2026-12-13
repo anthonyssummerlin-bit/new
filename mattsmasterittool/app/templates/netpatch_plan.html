@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% block title %}Network upgrade plan #{{p.id}}{% endblock %}{% block body %}
+{% if msg %}<div class="msg">{{msg}}</div>{% endif %}
+<div class="lv-head"><h1>Network upgrade plan #{{p.id}}</h1><span class="exports"><a class="btn sm sec" href="/netpatch/plans/{{p.id}}/runbook.txt">Runbook (.txt)</a> <a class="btn sm sec" href="/netpatch?tab=plans">All plans</a></span></div>
+<div class="card"><b>{{a.name}}</b> · {{vendor_label}} · {{p.current_version or 'unknown'}} → <b>{{p.target_version}}</b> · status <span class="pill">{{p.status|replace('_', ' ')}}</span>
+{% if p.change_id %} · change <a href="/changes/{{p.change_id}}">#{{p.change_id}}</a>{% endif %}{% if p.approved_by %} · approved by {{p.approved_by}} {{p.approved_at}}{% endif %}
+{% if p.blocked_reason %}<p class="msg">{{p.blocked_reason}}</p>{% endif %}
+<p class="muted">Last config backup: {% if last_backup %}<a href="/netcfg/{{p.asset_id}}">{{last_backup.ts}}</a>{% else %}none in Config backups — take one before starting{% endif %}</p></div>
+{% if can_write and p.status not in ('completed', 'rolled_back') %}
+<form method="post" action="/netpatch/plans/{{p.id}}/checks" class="card"><div class="grid2"><div><h3>Pre-flight</h3>{% for k, t in pre %}<label style="font-weight:400"><input type="checkbox" name="pre_{{k}}" value="1" {{'checked' if pre_done.get(k)}}> {{t}}</label>{% endfor %}</div>
+<div><h3>Post-flight</h3>{% for k, t in post %}<label style="font-weight:400"><input type="checkbox" name="post_{{k}}" value="1" {{'checked' if post_done.get(k)}}> {{t}}</label>{% endfor %}</div></div><button class="btn sm">Save checks</button></form>
+<form method="post" action="/netpatch/plans/{{p.id}}/transition" class="card"><label>Notes (required to roll back) <textarea name="notes" rows="2"></textarea></label>
+<label style="font-weight:400"><input type="checkbox" name="update_cmdb" value="1" checked> On complete, set the CMDB version to the target</label>
+{% if p.status == 'planned' %}<button class="btn" name="action" value="approve">Approve</button> <button class="btn sec" name="action" value="block">Block</button>{% endif %}
+{% if p.status == 'approved' %}<button class="btn" name="action" value="start">Start upgrade</button> <button class="btn sec" name="action" value="rollback">Roll back / cancel</button>{% endif %}
+{% if p.status == 'in_progress' %}<button class="btn" name="action" value="complete">Mark completed</button> <button class="btn red" name="action" value="rollback">Rolled back</button>{% endif %}
+{% if p.status in ('blocked', 'planned', 'approved') %} <button class="btn sec" name="action" value="recheck">Re-check guardrails</button>{% endif %}</form>
+{% if not p.change_id %}<form method="post" action="/netpatch/plans/{{p.id}}/change"><button class="btn sm sec">Draft change request</button></form>{% endif %}
+{% endif %}
+{% if px %}{% include "netpatch_panos.html" %}{% endif %}
+{% if p.vendor == 'fortigate' %}<div class="card" id="fortigate-link"><h3>FortiGate (FortiOS) execution</h3><p>Live REST API read-only pre-flight and gated upgrade / downgrade (typed UPGRADE / DOWNGRADE).</p><a class="btn sm" href="/netpatch/plans/{{p.id}}/fortigate">FortiGate upgrade / pre-flight</a></div>{% endif %}
+{% if p.rollback_notes %}<div class="card"><h3>Rollback notes</h3><pre>{{p.rollback_notes}}</pre></div>{% endif %}
+<div class="card"><h3>Runbook</h3><pre style="white-space:pre-wrap">{{runbook}}</pre></div>
+<div class="card"><h3>Audit trail</h3><table><tr><th>When</th><th>Who</th><th>Action</th></tr>{% for l in log %}<tr><td>{{l.ts}}</td><td>{{l.who}}</td><td>{{l.action}}</td></tr>{% endfor %}</table></div>
+{% endblock %}

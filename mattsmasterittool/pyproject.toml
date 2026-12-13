@@ -1,0 +1,6 @@
+# Test runner settings only (MMIT is installed by install/server/*.sh, not packaged with pip).
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+addopts = "-p no:cacheprovider"

@@ -21,7 +21,7 @@ Live drill on the lab TEST server (MMIT 0.31.0) with three lab servers: an Ubunt
 
 ## Not done on purpose
 - No patch run (patch_apply) and no reboot on any lab server; the patch helper is opt-in per host and was not installed.
-- Network-device patching is a separate future phase.
+- Network-device patching is covered separately (Network patching, tests/test_network_patching.py); no firmware was pushed to any device.
 
 ## Lessons
 - dnf5 needs a writable HOME/cache under systemd ProtectSystem=strict; the agent unit now has StateDirectory/CacheDirectory and the agent points HOME/XDG_CACHE_HOME there.

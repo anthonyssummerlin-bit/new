@@ -4,7 +4,7 @@ Usage:  python3 mmit_agent.py --server https://itops --enroll <enrollment token>
         python3 mmit_agent.py --server https://itops --key-file /etc/mmit-agent/agent.key [--interval 60] [--once] [--insecure]
         python3 mmit_agent.py --server https://itops --token <legacy per-asset token>
 Install as a service on Linux: see README (systemd unit)."""
-VERSION = "2.4.1"
+VERSION = "2.4.2"
 CAPS = ["agent_update"]   # 2.4.0: click-only self-update job (SHA-256 verified, atomic replace)
 import argparse, glob, hashlib, json, os, platform, re, shutil, socket, ssl, subprocess, sys, time, urllib.request, urllib.error
 
@@ -155,13 +155,47 @@ def _nevra_name(s):
     s = re.sub(r"\.(x86_64|aarch64|i686|noarch|ppc64le|s390x|src)$", "", s.strip()); p = s.rsplit("-", 2)
     return p[0] if len(p) == 3 else s
 
-def parse_dnf_check(out, sec_names=()):
+ARCHES = ("x86_64", "aarch64", "i686", "i386", "noarch", "ppc64le", "s390x", "src", "armv7hl")
+
+def _split_arch(na):
+    """'openssl-libs.x86_64' -> ('openssl-libs', 'x86_64'); names without a known arch suffix come back unchanged with arch ''."""
+    if "." in na:
+        n, a = na.rsplit(".", 1)
+        if a in ARCHES: return n, a
+    return na, ""
+
+def parse_rpm_installed(out):
+    """rpm -qa --qf '%{NAME}\t%{ARCH}\t%{EPOCH}\t%{VERSION}-%{RELEASE}\n' -> {(name, arch): evr, name: evr}.
+    The EVR is written the way dnf check-update prints it ('1:3.0.7-27.el9' with an epoch, '6.17.9-300.fc45' without), so the
+    current and available columns compare like for like. With several arches of one name (multilib) the bare-name key keeps the
+    first one seen; lookups prefer the exact (name, arch) pair."""
+    m = {}
+    for l in out.splitlines():
+        f = l.split("\t")
+        if len(f) < 4 or not f[0]: continue
+        ep = f[2].strip()
+        evr = ("%s:%s" % (ep, f[3]) if ep and ep not in ("(none)", "0") else f[3]).strip()
+        m[(f[0], f[1])] = evr
+        m.setdefault(f[0], evr)
+    return m
+
+def rpm_installed_map():
+    if not _has("rpm"): return {}
+    rc, out, _ = _run(["rpm", "-qa", "--qf", "%{NAME}\t%{ARCH}\t%{EPOCH}\t%{VERSION}-%{RELEASE}\n"], 120)
+    return parse_rpm_installed(out) if rc == 0 else {}
+
+def parse_dnf_check(out, sec_names=(), installed=None):
+    """dnf check-update rows ('openssl.x86_64  1:3.0.7-28.el9  baseos'). 'current' is the installed EVR from the rpm map
+    (exact name + arch first, then the bare name); a package that is not installed yet (new dependency / obsoleting) stays ''."""
+    installed = installed or {}
     res = []
     for l in out.splitlines():
         f = l.split()
         if len(f) != 3 or "." not in f[0] or f[0].startswith(("Last", "Obsoleting")) or not re.match(r"^[\w:.+~^-]+$", f[1]): continue
-        n = f[0].rsplit(".", 1)[0]
-        res.append({"name": n, "current": "", "available": f[1], "security": n in sec_names, "source": f[2]})
+        n, arch = _split_arch(f[0])
+        if not arch: n = f[0].rsplit(".", 1)[0]
+        cur = installed.get((n, arch)) or installed.get(n) or ""
+        res.append({"name": n, "current": cur, "available": f[1], "security": n in sec_names, "source": f[2]})
     return res
 
 def dnf_security_names():
@@ -183,7 +217,7 @@ def pending_updates():
     if _has("dnf"):
         rc, out, err = _run(["dnf", "-q", "check-update"], 300)
         sec = dnf_security_names()
-        return parse_dnf_check(out, sec), (out + err) or "No updates available (dnf check-update returned nothing)."
+        return parse_dnf_check(out, sec, rpm_installed_map()), (out + err) or "No updates available (dnf check-update returned nothing)."
     return [], "no supported package manager (apt-get / dnf)"
 
 def reboot_required():

@@ -80,6 +80,7 @@ NAV = [
         ("/finance", "Finance", None),
         ("/assets/lifecycle/property", "Property register", ("Finance", "Admin", "PM", "Auditor", "Network", "Server", "ISSO")),
         ("/finance/tbm", "Cost showback (TBM)", ("Finance", "Admin", "PM", "Auditor", "Network", "Server", "ISSO")),
+        ("/netpatch", "Network patching", ("Network", "ISSO", "Server", "Auditor", "PM")),
         ("/patching", "Server patching", ("Server", "ISSO", "Network", "Auditor", "PM")),
         ("/licenses", "License compliance", ("Finance", "Server", "Auditor", "ISSO", "PM")),
         ("/sbom", "SBOM & vendor risk", ("Server", "ISSO", "Finance", "Auditor", "PM")),

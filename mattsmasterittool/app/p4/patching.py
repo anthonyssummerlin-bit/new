@@ -7,7 +7,7 @@ credentialed scanner fills; agent rows carry source='agent', publisher and arch)
 Patch jobs use a pull model: MMIT queues a job, the agent picks it up on its next check-in (no inbound port on the server) and posts the
 result to /api/agent/job-result. Job types: refresh_inventory, patch_dry_run (simulate only) and patch_apply (admin-triggered, or an
 opt-in group schedule; the host must also opt in at agent install with MMIT_ENABLE_PATCHING=1). Group schedules are OFF by default and a
-missed window is never caught up. Network-device patching is a separate future phase (see Lifecycle / EOL and PAN-OS upgrade tools)."""
+missed window is never caught up. Network-device patching lives in netpatch.py (/netpatch)."""
 import csv, io, json, datetime as dt
 from fastapi import APIRouter, Request, Depends, HTTPException, Header, Form
 from fastapi.responses import HTMLResponse, Response
@@ -356,7 +356,7 @@ def queue_job(u=Depends(user), kind: str = Form(...), asset_id: int = Form(0), g
 
 
 def change_text(names, rows, kind="patch_apply", g=None):
-    L = [f"Server patching from MMIT ({'group ' + g['name'] if g else 'single server'}). Network-device patching is not part of this change.", ""]
+    L = [f"Server patching from MMIT ({'group ' + g['name'] if g else 'single server'}). Network devices are planned separately in MMIT Network patching.", ""]
     if g: L.append(f"Maintenance window: {g['maint_day']} {g['maint_time']} · reboot policy: {REBOOT.get(g['reboot_policy'], g['reboot_policy'])}")
     for r in rows:
         st = q("SELECT pending_json FROM asset_patch_status WHERE asset_id=?", (r["id"],), one=True)

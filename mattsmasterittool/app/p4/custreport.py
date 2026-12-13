@@ -141,7 +141,14 @@ def build_report(org_id: int, date_from: str, date_to: str):
            WHERE org_id=? AND substr(COALESCE(start,end,''),1,10) BETWEEN ? AND ? ORDER BY id DESC LIMIT 300""",
         (org_id, date_from, date_to))
 
+    try:
+        from . import netpatch
+        netpatching = netpatch.org_snapshot(org_id)
+    except Exception:
+        netpatching = None
+
     return {
+        "netpatching": netpatching,
         "assets": assets, "health": health,
         "findings_open": findings_open, "findings_closed": findings_closed, "compliance": compliance,
         "poam_plans": poam_plans, "poam_items": poam_items,
@@ -218,6 +225,22 @@ def customer_report_xlsx(u=Depends(user), org: int = 0, date_from: str = "", dat
           [(c["id"],c.get("name"),c.get("host"),c.get("port"),c.get("not_after"),c.get("status")) for c in data["certs"]])
     sheet("Config backups", ["asset_id","name","ip","last_backup","source","has_baseline"],
           [(c["id"],c["name"],c.get("ip"),c.get("last_backup"),c.get("source"),c.get("has_baseline")) for c in data["cfg"]])
+    npx = data.get("netpatching")
+    if npx:
+        ns = npx["summary"]
+        sheet("Network firmware", ["Metric", "Value"], [
+            ("Network devices", ns["devices"]), ("Firmware baselines", ns["baselines"]),
+            *[(st, ns["by"].get(st, 0)) for st in netpatch_status_order()],
+            ("Compliant % (devices with a baseline)", "n/a" if ns["pct"] is None else ns["pct"]),
+            ("Upgrade plans", ns["plans_total"]), ("Active upgrade plans", ns["plans_active"]), ("Blocked upgrade plans", ns["plans_blocked"]),
+            ("Panorama guardrail blocks", ns["guardrail_blocks"]),
+        ])
+        sheet("Network firmware vendors", ["Vendor", "Devices", *netpatch_status_order()],
+              [(v["vendor"], v["devices"], *[v.get(st, 0) for st in netpatch_status_order()]) for v in npx["by_vendor"]])
+        sheet("Network firmware devices", ["Device", "Vendor", "Model", "Current version", "Target baseline", "Status", "Managing Panorama"],
+              [(d["device"], d["vendor"], d["model"], d["current_version"], d["target_baseline"], d["status"], d["managing_panorama"]) for d in npx["devices"]])
+        sheet("Network upgrade plans", ["Plan", "Device", "Vendor", "Current version", "Target version", "Status", "Guardrail status", "Linked change", "Created", "Completed"],
+              [(p["plan_id"], p["device"], p["vendor"], p["current_version"], p["target_version"], p["status"], p["guardrail_status"], p["linked_change"], p["created"], p["completed"]) for p in npx["plans"]])
     sheet("Tickets", ["id","title","status","priority","group","created","closed","charge_code"],
           [(t["id"],t.get("title"),t.get("status"),t.get("priority"),t.get("group_name"),t.get("created"),t.get("closed"),t.get("charge_code")) for t in data["tickets"]])
     sheet("Changes", ["id","title","status","risk","start","end"],
@@ -234,5 +257,10 @@ def customer_report_xlsx(u=Depends(user), org: int = 0, date_from: str = "", dat
     fn = f"mmit_customer_{org}_{fr}_{to}.xlsx"
     return StreamingResponse(buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                              headers={"Content-Disposition": f"attachment; filename={fn}"})
+
+def netpatch_status_order():
+    from . import netpatch
+    return netpatch.STATUS_ORDER
+
 
 JINJA = {}

@@ -52,3 +52,7 @@ dist/
 build-out/
 **/tests/_out*
 .DS_Store
+
+# MMIT synthetic PAN-OS test fixtures (sanitized, documentation-range IPs)
+!mattsmasterittool/tests/fixtures/*.xml
+!mattsmasterittool/tests/fixtures/**/*.xml

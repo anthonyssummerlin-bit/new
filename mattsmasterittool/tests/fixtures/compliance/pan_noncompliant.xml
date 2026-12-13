@@ -1,0 +1,15 @@
+# MMIT_SOURCE mode=full_xml
+<!-- Sanitized noncompliant PAN-OS-like excerpt -->
+<config>
+  <deviceconfig>
+    <system>
+      <service>
+        <disable-telnet>no</disable-telnet>
+        <disable-http>no</disable-http>
+      </service>
+      <idle-timeout>60</idle-timeout>
+      <v2c><community-string>public</community-string></v2c>
+      <phash>supersecrethashvalueXXXX</phash>
+    </system>
+  </deviceconfig>
+</config>

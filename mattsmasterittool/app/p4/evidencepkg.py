@@ -7,6 +7,7 @@ Contents (only what the requester may see; queries go through the tenant scope):
   change/     changes.csv, approvals-ledger.json (e-signs for these changes/attestations), verify.json, drift.csv, config-hashes.csv
               (version hashes only; no config text)
   vuln/       findings.csv (BOD 26-04 inputs and due dates)
+  network/    network_patching_compliance.csv, network_upgrade_plans.csv (network-device firmware compliance and upgrade plans)
   audit/      audit-log.csv for the period + audit-verify.json
   manifest.json  every file with SHA-256 and size, generator (version, commit), scope, requester, created_utc
   manifest.sig   Ed25519 signature (base64) over manifest.json with the e-sign key (/approvals/pubkey.pem)
@@ -101,6 +102,16 @@ def build(u, org_id, system_id=None, since="", until=""):
     files["change/drift.csv"] = _csv(dr, ["id", "asset_id", "version_id", "baseline_id", "ts", "added", "removed", "status", "change_id", "expected", "who", "resolved_ts", "note"])
     cv = q("SELECT id, asset_id, ts, sha, size, source, who, baseline, change_id FROM cfg_versions WHERE asset_id IN (SELECT id FROM assets WHERE org_id=?)" + per("ts") + " ORDER BY id", (org_id, *pargs))
     files["change/config-hashes.csv"] = _csv(cv, ["id", "asset_id", "ts", "sha", "size", "source", "who", "baseline", "change_id"])
+    # network-device firmware / patching (org-scoped; versions, statuses and plan state only, never credentials)
+    try:
+        from . import netpatch
+        npx = netpatch.org_snapshot(org_id)
+    except Exception:
+        npx = {"devices": [], "plans": []}
+    files["network/network_patching_compliance.csv"] = _csv(npx["devices"], ["device", "vendor", "model", "current_version", "target_baseline", "status", "managing_panorama"])
+    files["network/network_upgrade_plans.csv"] = _csv(npx["plans"],
+                                                    ["plan_id", "device", "vendor", "current_version", "target_version", "status", "guardrail_status",
+                                                     "linked_change", "created", "completed"])
     # vulns
     vr = bod2604.rows_for(u, org_id=org_id)
     files["vuln/findings.csv"] = _csv(vr, ["asset_id", "aname", "cve_id", "status", "public_exposed", "kev", "kev_added", "automatable", "tech_impact",
@@ -121,7 +132,10 @@ def build(u, org_id, system_id=None, since="", until=""):
     with zipfile.ZipFile(zb, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("manifest.json", mbytes); z.writestr("manifest.sig", sign(mbytes))
         z.writestr("README.txt", "MMIT audit evidence package.\nCheck: manifest.sig is an Ed25519 signature (base64) over manifest.json; the public key is at /approvals/pubkey.pem.\n"
-                                 "Each file's SHA-256 is listed in manifest.json. Or upload the zip to /evidence-package/verify.\n")
+                                 "Each file's SHA-256 is listed in manifest.json. Or upload the zip to /evidence-package/verify.\n"
+                                 "Contents by folder: audit/, change/, inventory/, network/, rmf/ (when a system is picked), stig/, vuln/.\n"
+                                 "network/network_patching_compliance.csv: network-device firmware compliance (device, vendor, model, current version, target baseline, status, managing Panorama).\n"
+                                 "network/network_upgrade_plans.csv: network-device upgrade plans (plan ID, device, vendor, current/target version, status, guardrail status, linked change, created/completed).\n")
         for p, d in sorted(files.items()): z.writestr(p, d)
     return zb.getvalue(), man, hashlib.sha256(mbytes).hexdigest()
 

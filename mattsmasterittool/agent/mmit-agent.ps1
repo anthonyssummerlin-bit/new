@@ -1,6 +1,6 @@
 # Matt's Master IT Tool agent for Windows - pure PowerShell 5.1+, no Python. Runs once per invocation (scheduled task every minute).
 param([string]$Server, [string]$KeyFile = "$env:ProgramData\MMITAgent\agent.key", [string]$Enroll = "", [switch]$Insecure)
-$Version = "2.4.1"
+$Version = "2.4.2"
 $Caps = @("agent_update")   # 2.4.0: click-only self-update job (SHA-256 verified, atomic replace)
 # -Insecure (self-signed lab cert): a compiled policy, because a scriptblock callback fails with 'no Runspace' under remoting/RMM/scheduled runs
 if ($Insecure) { Add-Type 'using System.Net; using System.Security.Cryptography.X509Certificates; public class MmitTrustAll : ICertificatePolicy { public bool CheckValidationResult(ServicePoint s, X509Certificate c, WebRequest r, int p) { return true; } }' -ErrorAction SilentlyContinue; [System.Net.ServicePointManager]::CertificatePolicy = New-Object MmitTrustAll }

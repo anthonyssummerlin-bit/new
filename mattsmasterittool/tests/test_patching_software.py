@@ -25,7 +25,7 @@ ok("sidebar: one alphabetical list per section, no More (N) sub-expander; Softwa
 
 # ---- Linux agent parsers (pure)
 spec = importlib.util.spec_from_file_location("ag", ROOT + "/agent/mmit_agent.py"); A = importlib.util.module_from_spec(spec); spec.loader.exec_module(A)
-assert A.VERSION == "2.4.1"
+assert A.VERSION == "2.4.2"
 APT = ("NOTE: This is only a simulation!\nInst libssl3t64 [3.0.13-0ubuntu3.4] (3.0.13-0ubuntu3.5 Ubuntu:24.04/noble-updates, Ubuntu:24.04/noble-security [amd64])\n"
        "Inst vim [2:9.1.0016-1ubuntu7.5] (2:9.1.0016-1ubuntu7.6 Ubuntu:24.04/noble-updates [amd64])\nConf vim (2:9.1.0016-1ubuntu7.6 Ubuntu:24.04/noble-updates [amd64])\n")
 pa = A.parse_apt_sim(APT); assert [(p["name"], p["security"]) for p in pa] == [("libssl3t64", True), ("vim", False)] and pa[0]["current"] == "3.0.13-0ubuntu3.4" and pa[0]["available"] == "3.0.13-0ubuntu3.5"
@@ -36,7 +36,7 @@ ok("Linux agent 2.2.0: apt-get -s and dnf check-update parsers (security vs regu
 r = A.run_job({"id": 9, "type": "patch_apply"}, D) if not os.path.exists(A.PATCH_UNIT) else {"status": "Refused"}
 assert r["status"] == "Refused" and "MMIT_ENABLE_PATCHING=1" in r.get("output", "MMIT_ENABLE_PATCHING=1"); ok("patch_apply refused unless the host opted in (root helper installed)")
 ps = open(ROOT + "/agent/mmit-agent.ps1").read()
-assert '$Version = "2.4.1"' in ps and "WOW6432Node" in ps and "Microsoft.Update.Session" in ps and "RebootPending" in ps and "Wait-Job $j -Timeout" in ps and "patching-enabled" in ps
+assert '$Version = "2.4.2"' in ps and "WOW6432Node" in ps and "Microsoft.Update.Session" in ps and "RebootPending" in ps and "Wait-Job $j -Timeout" in ps and "patching-enabled" in ps
 ok("Windows agent 2.3.0: registry 64/32-bit programs, WUA searcher with timeout, reboot flags, opt-in patching")
 inst = open(ROOT + "/agent/install-linux.sh").read(); assert 'MMIT_ENABLE_PATCHING:-0}" = "1"' in inst and "StateDirectory=mmit-agent" in inst; ok("installer: patch helper opt-in only")
 

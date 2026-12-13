@@ -1,6 +1,6 @@
 # Matt's Master IT Tool (MMIT) — User Guide
 
-**Version 0.35.0-beta.2 · Public Beta.** This guide walks through every part of MMIT in plain language. You do not need to be an IT expert: each page below says **what it does**, **who uses it**, **how to use it step by step**, and **tips and safety defaults**.
+**Version 0.35.0-beta.3 · Public Beta.** This guide walks through every part of MMIT in plain language. You do not need to be an IT expert: each page below says **what it does**, **who uses it**, **how to use it step by step**, and **tips and safety defaults**.
 
 > MMIT is in public beta. It is free, open-source (Apache-2.0) and provided as-is. Try it in a lab first, keep backups, and send feedback.
 
@@ -77,7 +77,7 @@ Pages in this section: [About](#about) · [API docs](#api-docs) · [Assign exist
 
 `/about`
 
-- **What it does:** Shows the MMIT version (0.35.0-beta.2, Public Beta), build date, git commit, the Supported devices table (alphabetical, built from the live connector code) and the **Get the latest version** link to the public `network-tools` folder.
+- **What it does:** Shows the MMIT version (0.35.0-beta.3, Public Beta), build date, git commit, the Supported devices table (alphabetical, built from the live connector code) and the **Get the latest version** link to the public `network-tools` folder.
 - **Who uses it:** Everyone; platform admins also see **Check for updates**.
 - **How to use it:**
   1. Open **Admin → About**.
@@ -596,6 +596,34 @@ Pages in this section: [Automation (Ansible)](#automation-ansible) · [Cloud & F
   2. Pick a server or patch group and click **Dry-run** to see what would change.
   3. To allow real installs, the server's agent must be installed with `MMIT_ENABLE_PATCHING=1`; then queue **Apply**.
 - **Tips / safety defaults:** Automatic patch groups are OFF by default; real installs need host opt-in.
+
+### Network patching
+
+**Operations > Network patching** (/netpatch; roles Network, ISSO, Server, Auditor, PM; Network and global admins change things, ISSO may also edit baselines) tracks firmware / OS versions on firewalls, switches, routers and load balancers next to Server patching. Supported vendors (alphabetical): Arista, Aruba, Check Point, Cisco ASA, Cisco FTD, Cisco IOS-XE, F5 BIG-IP, FortiGate, Juniper Junos, MikroTik, Palo Alto PAN-OS, Palo Alto Panorama, pfSense, Ubiquiti, VyOS.
+
+- **Overview / Compliance:** every network device in the CMDB with its current version (read live from the asset's OS / firmware field, filled by SNMP, API, SSH or by hand), the matching baseline and a status: Compliant, Update Available, Behind Baseline (below the minimum supported version), Unknown Version or No Baseline. Filter by vendor or patch group.
+- **Baselines:** target version, optional minimum supported version and advisory / CVE notes per vendor, optionally per model (a model-specific baseline wins over the vendor-wide one). The same tab shows which Panorama manages each Palo Alto firewall (automatic when the organization has one Panorama; pick one when there are several).
+- **Patch groups:** devices, maintenance window and rollout ring (Lab, Non-Prod, Prod-Secondary, Prod-Primary). **Plan upgrades** creates plans for members behind their baseline.
+- **Upgrade plans:** planned, approved, in progress, completed, rolled back or blocked. Approve needs the guardrails to pass (and a linked change to be approved), Start needs every pre-flight check ticked (config backup verified in Config backups, HA passive / standby first, licenses and content, rollback image), Complete needs every post-flight check (version, health, sessions / tunnels / routing neighbors, fresh backup) and can update the CMDB version, Roll back needs notes. Each plan has a vendor-specific step-by-step runbook (page and .txt download), a **Draft change request** button and an audit trail.
+- **Guardrail:** a Panorama-managed Palo Alto firewall is never planned above its Panorama's PAN-OS version (Panorama must run an equal or higher version). Such plans are blocked until Panorama is upgraded; **Re-check guardrails** clears the block.
+- **Reports:** per-device, per-group and per-vendor CSV plus a full JSON export.
+
+MMIT never pushes firmware to, or reboots, a network device: the operator runs the runbook in the approved window and records the result.
+
+- **Runbook detail (every vendor):** besides the pre / post-flight checklist, each runbook (plan page and .txt) lists copy-paste pre-flight CLI / GUI checks (version, free space, HA / cluster state, backups), the vendor-specific upgrade sequence (standby / passive first, manager first such as FMC before FTD or FortiManager before FortiGate, BIG-IP inactive boot volume, IOS-XE install mode), post-flight verification commands (version, HA, routing, VPN), exact rollback commands (previous boot bank, volume, image, snapshot or package downgrade) and the vendor's trial / licensing limitations. Ubiquiti is simulated / runbook only. Palo Alto runbooks keep the PAN-OS hop plan, HA sequence and pre / post-flight CLI, and add rollback commands and limitations.
+
+- **Runbook detail (every vendor):** besides the pre / post-flight checklist, each runbook (plan page and .txt) lists copy-paste pre-flight CLI / GUI checks (version, free space, HA / cluster state, backups), the vendor-specific upgrade sequence (standby / passive first, manager first such as FMC before FTD or FortiManager before FortiGate, BIG-IP inactive boot volume, IOS-XE install mode), post-flight verification commands (version, HA, routing, VPN), exact rollback commands (previous boot bank, volume, image, snapshot or package downgrade) and the vendor's trial / licensing limitations. Ubiquiti is simulated / runbook only. Palo Alto runbooks keep the PAN-OS hop plan, HA sequence and pre / post-flight CLI, and add rollback commands and limitations.
+
+#### Palo Alto PAN-OS and Panorama execution
+
+Palo Alto PAN-OS firewall and Panorama plans can be run by MMIT over the XML API. Every other vendor stays runbook + compliance tracking (see **Vendor execution & limitations** on the Overview tab; Ubiquiti is simulated / runbook only).
+
+1. Save an **API device credential** (Monitoring) with the device's API key for the firewall (standalone) or the Panorama (managed firewalls are reached only through their Panorama, so they need no key of their own).
+2. Create and approve the plan, then open it. The **Hop plan** shows the computed path: same feature release = download, install, reboot; another feature release downloads its `x.y.0` base image first; multi-release jumps step through each intermediate feature release; downgrades across feature releases are flagged (load the config saved for that release). Advisories cover content, disk, HA passive-first, Panorama first and the Panorama 12.1.2+ 224 GB system disk.
+3. **Run dry-run pre-flight (read-only)**: reads `show system info`, HA state, the software list and disk space (for a managed firewall: Panorama's version, `show devices all` and the firewall's facts with `target=<serial>`). Nothing is downloaded, installed or rebooted.
+4. Tick every pre-flight checklist item, type **UPGRADE** (or **DOWNGRADE**) and press **Execute**. The steps table shows live progress (preflight, download_base, download_target, install, reboot, verify_online, completed / failed). On a verified finish the CMDB version is updated; then tick the post-flight checks and mark the plan completed.
+
+Guardrails: a Panorama-managed firewall is refused on its own API (`direct_blocked`) and only runs once its Panorama is already on the target or newer; a Panorama is never downgraded below a managed firewall (downgrade the firewalls first). A failed step stops the run; run the dry-run pre-flight again before retrying. API keys are never logged, audited or shown.
 
 ### Update our contacts
 

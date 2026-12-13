@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% block title %}FortiGate upgrade · plan #{{p.id}}{% endblock %}{% block body %}
+{% if msg %}<div class="msg">{{msg}}</div>{% endif %}
+{% if fx.running %}<meta http-equiv="refresh" content="15">{% endif %}
+<div class="lv-head"><h1>FortiGate upgrade / pre-flight · plan #{{p.id}}</h1><span class="exports"><a class="btn sm sec" href="/netpatch/plans/{{p.id}}">Plan</a> <a class="btn sm sec" href="/netpatch/plans/{{p.id}}/fortigate/exec.json">Progress JSON</a> <a class="btn sm sec" href="/netpatch?tab=plans">All plans</a></span></div>
+<div class="card" id="fortigate-exec"><b>{{a.name}}</b> · Fortinet FortiGate · {{p.current_version or 'unknown'}} → <b>{{p.target_version}}</b> · plan <span class="pill">{{p.status|replace('_', ' ')}}</span>
+· <b>Execution:</b> <span class="pill">{{ (fx.exec.status or 'none')|replace('_', ' ') }}</span>{% if fx.exec.current_step %} · step {{fx.exec.current_step}}{% endif %}
+<p class="muted">FortiOS REST API (token sent only in the Authorization header, never shown or stored in the plan). {{exec_note}}</p>
+{% if fx.exec.error %}<p class="msg">{{fx.exec.error}}</p>{% endif %}</div>
+<div class="card" id="fortigate-modes"><h3>Three ways a FortiGate gets upgraded</h3><ol>
+<li><b>FortiManager-managed:</b> upgrade FortiManager first (it must run an equal or higher version), then push the firmware from FortiManager. Do not upgrade the FortiGate directly; use this page for the read-only pre-flight only.</li>
+<li><b>Standalone, licensed / online:</b> Image source = FortiGuard. This is the same mechanism as the built-in FortiGate upgrade button; MMIT walks every required intermediate OS version in order.</li>
+<li><b>Offline / air-gapped / unlicensed:</b> Image source = Upload a firmware file (<code>source: upload</code>). Download the .out image from the Fortinet support site, upload it manually; the FortiGate reboots and MMIT checks it comes back on the target version.</li>
+</ol></div>
+<div class="card"><h3>Upgrade path: {{fx.path.direction}} {{fx.path.current or '?'}} → {{fx.path.target or '?'}}</h3>
+{% for e in fx.path.errors %}<p class="msg">{{e}}</p>{% endfor %}
+<table><tr><th>Hop</th><th>FortiOS version</th><th>Why</th></tr>{% for h in fx.path.hops %}<tr><td>{{loop.index}}</td><td>{{h.version}}</td><td>{{h.why}}</td></tr>{% endfor %}</table>
+{% for w in fx.path.warnings %}<p class="muted">⚠ {{w}}</p>{% endfor %}
+<h4>Advisories</h4><ul>{% for x in fx.path.advisories %}<li>{{x}}</li>{% endfor %}</ul></div>
+{% if fx.pre.checks or fx.pre.error %}<div class="card"><h3>Read-only pre-flight {{fx.pre.ts}} — {{ 'passed' if fx.pre.ok else 'failed' }}</h3>
+<p class="muted">VDOM {{fx.pre.vdom}} · TLS verify {{ 'on' if fx.pre.tls_verify else 'OFF (lab self-signed opt-in)' }} · image source {{fx.pre.source}}{% if fx.pre.ack_multihop %} · direct multi-train jump acknowledged{% endif %}</p>
+{% if fx.pre.error %}<p class="msg">{{fx.pre.error}}</p>{% endif %}
+<table><tr><th>Check</th><th>Result</th><th>Detail</th></tr>{% for c in fx.pre.checks %}<tr><td>{{c.name}}{% if not c.blocking %} <small class="muted">(advisory)</small>{% endif %}</td><td>{{ 'OK' if c.ok else ('FAIL' if c.blocking else 'WARN') }}</td><td>{{c.detail}}</td></tr>{% endfor %}</table></div>{% endif %}
+{% if fx.steps %}<div class="card"><h3>Execution steps</h3><table><tr><th>Step</th><th>Version</th><th>Status</th><th>Detail</th></tr>{% for s in fx.steps %}<tr><td>{{s.kind}}</td><td>{{s.version}}</td><td><span class="pill">{{s.status}}</span></td><td>{{s.detail or s.label}}</td></tr>{% endfor %}</table>
+{% if fx.evidence.backup %}<p><b>Config backup evidence:</b> {{fx.evidence.backup.bytes}} bytes · SHA-256 <code>{{fx.evidence.backup.sha256}}</code> · {{fx.evidence.backup.ts}} (content not stored)</p>{% endif %}</div>{% endif %}
+{% if can_write and p.status not in ('completed', 'rolled_back') and not fx.running %}
+<form method="post" action="/netpatch/plans/{{p.id}}/fortigate/preflight" class="card"><h3>Run read-only pre-flight</h3>
+<input type="hidden" name="csrf_token" value="{{ csrf_for(request) }}">
+<label>VDOM <input name="vdom" value="{{fx.exec.vdom or 'root'}}" maxlength="31"></label>
+<label>Image source <select name="source"><option value="fortiguard" {{'selected' if fx.exec.source != 'upload'}}>FortiGuard (device downloads the image)</option><option value="upload" {{'selected' if fx.exec.source == 'upload'}}>Upload a firmware file</option></select></label>
+<label style="font-weight:400"><input type="checkbox" name="insecure_tls" value="1"> Lab only: allow a self-signed certificate (turns TLS verification off)</label>
+<label style="font-weight:400"><input type="checkbox" name="ack_multihop" value="1"> I acknowledge a direct multi-train jump when FortiGuard offers no intermediate images</label>
+<p class="muted">Reads system status, firmware inventory, HA peers / sync, resource usage and fetches a config backup only to hash it. Nothing is changed on the device.</p>
+<button class="btn sm sec">Run pre-flight (read-only)</button></form>
+{% if p.status in ('approved', 'in_progress') and fx.exec.status == 'preflight_ok' %}
+<form method="post" action="/netpatch/plans/{{p.id}}/fortigate/execute" class="card" enctype="multipart/form-data">
+<input type="hidden" name="csrf_token" value="{{ csrf_for(request) }}">
+<p><b>Execute the {{fx.exec.direction}}</b> to FortiOS {{p.target_version}}: downloads a config backup first, loads the image and REBOOTS the FortiGate. Requires every pre-flight checklist item ticked on the plan.</p>
+{% if fx.exec.direction == 'downgrade' %}<p class="msg">Downgrade: FortiOS may lose configuration syntax from the newer release. The backup taken first is your rollback.</p>{% endif %}
+{% if fx.exec.source == 'upload' %}<label>Firmware image (.out) <input type="file" name="firmware" required></label>{% endif %}
+<label>Type <b>{{fx.confirm_word}}</b> to confirm <input name="confirm" autocomplete="off" required></label> <button class="btn red">Execute {{fx.exec.direction}}</button></form>{% endif %}
+{% endif %}
+{% endblock %}

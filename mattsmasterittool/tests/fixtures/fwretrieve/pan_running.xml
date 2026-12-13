@@ -1,0 +1,14 @@
+<response status="success"><result><config version="10.2.0"><mgt-config><users><entry name="admin"><phash>$5$abcdefgh$SECRETHASHVALUE1234567890</phash></entry></users></mgt-config>
+<devices><entry name="localhost.localdomain"><deviceconfig><system><hostname>lab-pa</hostname></system></deviceconfig>
+<network><ike><gateway><entry name="gw1"><authentication><pre-shared-key><key>-AQ==SUPERSECRETPSK==</key></pre-shared-key></authentication></entry></gateway></ike></network>
+<vsys><entry name="vsys1">
+<address><entry name="web-srv"><ip-netmask>10.10.1.10/32</ip-netmask></entry><entry name="lan"><ip-netmask>10.10.0.0/16</ip-netmask></entry></address>
+<address-group><entry name="servers"><static><member>web-srv</member></static></entry></address-group>
+<service><entry name="tcp-8443"><protocol><tcp><port>8443</port></tcp></protocol></entry></service>
+<rulebase><security><rules>
+<entry name="allow-web"><from><member>untrust</member></from><to><member>trust</member></to><source><member>any</member></source><destination><member>web-srv</member></destination><service><member>service-https</member></service><application><member>any</member></application><action>allow</action></entry>
+<entry name="any-any"><from><member>any</member></from><to><member>any</member></to><source><member>any</member></source><destination><member>any</member></destination><service><member>any</member></service><application><member>any</member></application><action>allow</action></entry>
+<entry name="shadowed-web"><from><member>untrust</member></from><to><member>trust</member></to><source><member>any</member></source><destination><member>servers</member></destination><service><member>service-https</member></service><application><member>any</member></application><action>allow</action></entry>
+</rules></security>
+<nat><rules><entry name="snat-out"><source-translation><dynamic-ip-and-port><interface-address><interface>ethernet1/1</interface></interface-address></dynamic-ip-and-port></source-translation><from><member>trust</member></from><to><member>untrust</member></to><source><member>lan</member></source><destination><member>any</member></destination><service>any</service></entry></rules></nat>
+</rulebase></entry></vsys></entry></devices></config></result></response>

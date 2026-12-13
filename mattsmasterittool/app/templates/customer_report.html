@@ -87,6 +87,33 @@
 {% else %}<tr><td colspan="5" class="muted">No devices.</td></tr>{% endfor %}
 </table></div>
 
+{% set npx = data.netpatching %}
+<div class="card"><h3>Network firmware &amp; patching</h3>
+{% if npx %}
+{% set ns = npx.summary %}
+<p class="muted">Firmware / OS compliance of this customer's firewalls, switches, routers and load balancers against the Network patching baselines (live CMDB versions). <a class="noprint" href="/netpatch">Network patching</a></p>
+<div class="cr-tiles">
+  <div class="tile"><div class="n">{{ns.devices}}</div><div class="l">Network devices</div></div>
+  <div class="tile green"><div class="n">{{ns.by['Compliant']}}</div><div class="l">Compliant</div></div>
+  <div class="tile yellow"><div class="n">{{ns.by['Update Available']}}</div><div class="l">Update Available</div></div>
+  <div class="tile red"><div class="n">{{ns.by['Behind Baseline']}}</div><div class="l">Behind Baseline</div></div>
+  <div class="tile"><div class="n">{{ns.by['Unknown Version']}}</div><div class="l">Unknown Version</div></div>
+  <div class="tile"><div class="n">{{ns.by['No Baseline']}}</div><div class="l">No Baseline</div></div>
+  <div class="tile"><div class="n">{{ns.pct if ns.pct is not none else 'n/a'}}{% if ns.pct is not none %}%{% endif %}</div><div class="l">Compliant (with baseline)</div></div>
+</div>
+<p>Upgrade plans: <b>{{ns.plans_total}}</b> total · <b>{{ns.plans_active}}</b> active (planned / approved / in progress) · <b>{{ns.plans_blocked}}</b> blocked · <b>{{ns.guardrail_blocks}}</b> blocked by the Panorama guardrail · <b>{{ns.baselines}}</b> baseline(s) defined.</p>
+{% if npx.by_vendor %}<table><tr><th>Vendor</th><th>Devices</th><th>Behind Baseline</th><th>Compliant</th><th>No Baseline</th><th>Unknown Version</th><th>Update Available</th></tr>
+{% for v in npx.by_vendor %}<tr><td>{{v.vendor}}</td><td>{{v.devices}}</td><td>{{v['Behind Baseline']}}</td><td>{{v['Compliant']}}</td><td>{{v['No Baseline']}}</td><td>{{v['Unknown Version']}}</td><td>{{v['Update Available']}}</td></tr>{% endfor %}
+</table>{% endif %}
+{% if npx.devices %}<h4>Devices</h4><table><tr><th>Device</th><th>Vendor</th><th>Model</th><th>Current version</th><th>Target baseline</th><th>Status</th><th>Managing Panorama</th></tr>
+{% for d in npx.devices %}<tr><td>{{d.device}}</td><td>{{d.vendor}}</td><td>{{d.model}}</td><td>{{d.current_version or '—'}}</td><td>{{d.target_baseline or '—'}}</td><td><span class="pill {{'green' if d.status=='Compliant' else 'red' if d.status=='Behind Baseline' else 'yellow' if d.status=='Update Available' else 'grey'}}">{{d.status}}</span></td><td>{{d.managing_panorama or '—'}}</td></tr>{% endfor %}
+</table>{% else %}<p class="muted">{% if ns.baselines %}No network devices for this customer.{% else %}No network devices or firmware baselines for this customer yet.{% endif %}</p>{% endif %}
+{% if npx.plans %}<h4>Upgrade plans</h4><table><tr><th>#</th><th>Device</th><th>Vendor</th><th>Current → target</th><th>Status</th><th>Guardrail</th><th>Change</th></tr>
+{% for p in npx.plans %}<tr><td>{{p.plan_id}}</td><td>{{p.device}}</td><td>{{p.vendor}}</td><td>{{p.current_version or '?'}} → {{p.target_version or '?'}}</td><td>{{p.status}}</td><td>{{p.guardrail_status}}</td><td>{{('#' ~ p.linked_change) if p.linked_change else '—'}}</td></tr>{% endfor %}
+</table>{% endif %}
+{% else %}<p class="muted">Network patching data is not available.</p>{% endif %}
+</div>
+
 <div class="card"><h3>Contacts</h3>
 <p class="muted">Directory only — this report does not send email.</p>
 {% if data.contacts %}<table><tr><th>Name</th><th>Title</th><th>Email</th><th>Phone</th><th>Roles</th><th>Status</th></tr>

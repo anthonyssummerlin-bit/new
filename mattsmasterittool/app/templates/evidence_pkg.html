@@ -1,7 +1,7 @@
 {% extends "base.html" %}{% block body %}
 <h1>Audit evidence package</h1>
 {% if msg %}<div class="msg">{{msg}}</div>{% endif %}
-<p class="muted">One signed zip for an audit request: OSCAL and eMASS files for a system, checklists (CKLB) and attestations, device inventory and the end-of-support edge report, changes with their e-signatures, drift and config hashes (no config text), vulnerability due dates, and the audit log for the period. <code>manifest.json</code> lists every file's SHA-256 and is signed with this server's key (<a href="/approvals/pubkey.pem">public key</a>). Building and downloading are written to the audit log.</p>
+<p class="muted">One signed zip for an audit request: OSCAL and eMASS files for a system, checklists (CKLB) and attestations, device inventory and the end-of-support edge report, changes with their e-signatures, drift and config hashes (no config text), vulnerability due dates, network-device firmware compliance and upgrade plans (<code>network/network_patching_compliance.csv</code>, <code>network/network_upgrade_plans.csv</code>), and the audit log for the period. <code>manifest.json</code> lists every file's SHA-256 and is signed with this server's key (<a href="/approvals/pubkey.pem">public key</a>). Building and downloading are written to the audit log.</p>
 <form method="post" action="/evidence-package/build" class="card row" style="gap:0.5rem;flex-wrap:wrap">
 <label>Customer <select name="org_id" required>{% for o in orgs %}<option value="{{o.id}}">{{o.name}}</option>{% endfor %}</select></label>
 <label>RMF system <select name="system_id"><option value="">None (no OSCAL/eMASS files)</option>{% for s in systems %}<option value="{{s.id}}">{{s.name}}</option>{% endfor %}</select></label>

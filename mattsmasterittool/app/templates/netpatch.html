@@ -1,0 +1,60 @@
+{% extends "base.html" %}{% block title %}Network patching{% endblock %}{% block body %}
+{% if msg %}<div class="msg">{{msg}}</div>{% endif %}
+<div class="lv-head"><h1>Network patching</h1><span class="exports"><a class="btn sm sec" href="/netpatch/report.csv?by=device">Device CSV</a> <a class="btn sm sec" href="/netpatch/report.json">JSON</a> <a class="btn sm sec" href="/patching">Server patching</a></span></div>
+<p class="muted">Firewalls, switches, routers and load balancers from the CMDB. Current versions are read live from each asset's OS / firmware field (SNMP, API, SSH or typed). MMIT never pushes firmware or reboots a device on its own: upgrade plans are approval-gated runbooks an operator works inside the change window. Palo Alto PAN-OS and Panorama plans can also be executed over the XML API (dry-run pre-flight, typed confirmation) once every gate passes. FortiGate plans get a live FortiOS REST API pre-flight and gated upgrade / downgrade on their FortiGate upgrade page. Guardrail: a Panorama-managed Palo Alto firewall is never planned above its Panorama's PAN-OS version.</p>
+<div class="tabs">{% for t in tabs %}<a href="/netpatch?tab={{t}}" class="{{'on' if tab == t}}">{{ {'overview': 'Overview / Compliance', 'baselines': 'Baselines', 'groups': 'Patch groups', 'plans': 'Upgrade plans', 'reports': 'Reports'}[t] }}</a>{% endfor %}</div>
+{% if tab == 'overview' %}
+<div class="tiles"><div class="tile blue"><div class="n">{{stats.devices}}</div><div class="l">Network devices</div></div>
+<div class="tile {{'green' if stats.pct == 100 else 'yellow' if stats.pct is not none and stats.pct >= 80 else 'red' if stats.pct is not none else 'grey'}}"><div class="n">{{ stats.pct if stats.pct is not none else '—' }}{% if stats.pct is not none %}%{% endif %}</div><div class="l">Compliant (with a baseline)</div></div>
+{% for c in compliance_states %}<div class="tile grey"><div class="n">{{stats.by[c]}}</div><div class="l">{{c}}</div></div>{% endfor %}</div>
+<form method="get" class="card"><input type="hidden" name="tab" value="overview"><label>Vendor <select name="vendor"><option value="">All vendors</option>{% for k, l in vendors %}<option value="{{k}}" {{'selected' if fvendor == k}}>{{l}}</option>{% endfor %}</select></label>
+<label>Patch group <select name="group"><option value="0">All groups</option>{% for g in pgroups %}<option value="{{g.id}}" {{'selected' if fgroup == g.id}}>{{g.name}}</option>{% endfor %}</select></label> <button class="btn sm">Filter</button></form>
+<table><tr><th>Device</th><th>Vendor</th><th>Model</th><th>Current</th><th>Target</th><th>Minimum</th><th>Status</th><th>Groups</th>{% if can_write %}<th></th>{% endif %}</tr>
+{% for r in rows %}<tr><td><a href="/assets/{{r.id}}">{{r.name}}</a></td><td>{{r.vendor_label}}</td><td>{{r.model or ''}}</td><td>{{r.current or '—'}}</td><td>{{r.target or '—'}}</td><td>{{(r.baseline or {}).min_version or ''}}</td>
+<td><span class="pill">{{r.compliance}}</span></td><td>{{ r.groups|map(attribute='name')|join(', ') }}</td>
+{% if can_write %}<td>{% if r.target %}<form method="post" action="/netpatch/plans/new" style="display:inline"><input type="hidden" name="asset_id" value="{{r.id}}"><input type="hidden" name="target_version" value="{{r.target}}"><button class="btn sm sec">Plan upgrade</button></form>{% endif %}</td>{% endif %}</tr>
+{% else %}<tr><td colspan="9" class="muted">No network devices in the CMDB yet (firewalls, switches, routers).</td></tr>{% endfor %}</table>
+<h3>Vendor execution &amp; limitations</h3><table><tr><th>Vendor</th><th>Execution</th><th>Notes / limitations</th></tr>
+{% for l, m, n in vendor_exec %}<tr><td>{{l}}</td><td><span class="pill">{{m}}</span></td><td>{{n}}</td></tr>{% endfor %}</table>
+{% elif tab == 'baselines' %}
+{% if can_baseline %}<form method="post" action="/netpatch/baselines/save" class="card"><h3>{{ 'Edit baseline' if edit_baseline else 'New baseline' }}</h3><input type="hidden" name="id" value="{{edit_baseline.id if edit_baseline else 0}}">
+<div class="grid2"><div><label>Vendor <select name="vendor">{% for k, l in vendors %}<option value="{{k}}" {{'selected' if edit_baseline and edit_baseline.vendor == k}}>{{l}}</option>{% endfor %}</select></label>
+<label>Model / platform (optional, matches text in the asset model) <input name="model" maxlength="80" value="{{edit_baseline.model if edit_baseline else ''}}"></label>
+{% if not edit_baseline and orgs %}<label>Organization <select name="org_id">{% if u.is_platform_admin %}<option value="">(global admins only)</option>{% endif %}{% for o in orgs %}<option value="{{o.id}}">{{o.name}}</option>{% endfor %}</select></label>{% endif %}</div>
+<div><label>Target version <input name="target_version" required maxlength="60" value="{{edit_baseline.target_version if edit_baseline else ''}}"></label>
+<label>Minimum supported version <input name="min_version" maxlength="60" value="{{edit_baseline.min_version if edit_baseline else ''}}"></label>
+<label>Advisory / CVE notes <textarea name="advisory" rows="2">{{edit_baseline.advisory if edit_baseline else ''}}</textarea></label></div></div><button class="btn">Save baseline</button></form>{% endif %}
+<table><tr><th>Vendor</th><th>Model</th><th>Target</th><th>Minimum</th><th>Advisory / CVE notes</th><th>Updated</th>{% if can_baseline %}<th></th>{% endif %}</tr>
+{% for b in baselines|sort(attribute='vendor') %}<tr><td>{{ (vendors|selectattr(0, 'equalto', b.vendor)|first or [b.vendor, b.vendor])[1] }}</td><td>{{b.model or 'All models'}}</td><td>{{b.target_version}}</td><td>{{b.min_version or ''}}</td><td>{{b.advisory or ''}}</td><td>{{b.updated_at or ''}}</td>
+{% if can_baseline %}<td><a class="btn sm sec" href="/netpatch?tab=baselines&edit={{b.id}}">Edit</a> <form method="post" action="/netpatch/baselines/{{b.id}}/delete" style="display:inline" onsubmit="return confirm('Delete this baseline?')"><button class="btn sm red">Delete</button></form></td>{% endif %}</tr>
+{% else %}<tr><td colspan="7" class="muted">No baselines yet. Add a target version per vendor (and optionally per model).</td></tr>{% endfor %}</table>
+<h3>Panorama-managed firewalls</h3><p class="muted">MMIT links a Palo Alto firewall to the only Panorama in its organization automatically; pick one here when there are several. A firewall is never planned above its Panorama's version.</p>
+<table><tr><th>Firewall</th><th>Version</th><th>Managing Panorama</th>{% if can_write %}<th>Override</th>{% endif %}</tr>
+{% for f in firewalls %}<tr><td>{{f.name}}</td><td>{{f.current or '—'}}</td><td>{{ f.manager.name ~ ' (' ~ (f.manager.os_version or '?') ~ ')' if f.manager else 'Standalone / not found' }}</td>
+{% if can_write %}<td><form method="post" action="/netpatch/managers/save"><input type="hidden" name="asset_id" value="{{f.id}}"><select name="manager_asset_id"><option value="0">Automatic</option>{% for p in panoramas %}<option value="{{p.id}}" {{'selected' if f.manager and f.manager.id == p.id}}>{{p.name}}</option>{% endfor %}</select> <button class="btn sm sec">Save</button></form></td>{% endif %}</tr>
+{% else %}<tr><td colspan="4" class="muted">No Palo Alto firewalls in the CMDB.</td></tr>{% endfor %}</table>
+{% elif tab == 'groups' %}
+{% if can_write %}<form method="post" action="/netpatch/groups/save" class="card"><h3>{{ 'Edit patch group' if edit_group else 'New patch group' }}</h3><input type="hidden" name="id" value="{{edit_group.id if edit_group else 0}}">
+<div class="grid2"><div><label>Name <input name="name" required maxlength="80" value="{{edit_group.name if edit_group else ''}}"></label>
+<label>Description <textarea name="description" rows="2">{{edit_group.description if edit_group else ''}}</textarea></label>
+<label>Rollout ring <select name="ring">{% for r in rings %}<option {{'selected' if edit_group and edit_group.ring == r}}>{{r}}</option>{% endfor %}</select></label>
+<label>Maintenance window <input name="maint_window" maxlength="120" placeholder="e.g. Sunday 02:00-04:00" value="{{edit_group.maint_window if edit_group else ''}}"></label>
+{% if not edit_group and orgs %}<label>Organization <select name="org_id">{% if u.is_platform_admin %}<option value="">(global admins only)</option>{% endif %}{% for o in orgs %}<option value="{{o.id}}">{{o.name}}</option>{% endfor %}</select></label>{% endif %}</div>
+<div><label>Devices</label><div style="max-height:240px;overflow:auto;border:1px solid var(--line);border-radius:6px;padding:6px">
+{% set mem = (edit_group.members|map(attribute='id')|list) if edit_group else [] %}{% for d in all_devices %}<label style="font-weight:400;margin:2px 0"><input type="checkbox" name="assets" value="{{d.id}}" {{'checked' if d.id in mem}}> {{d.name}} <small class="muted">{{d.vendor_label}}</small></label>{% endfor %}</div></div></div>
+<button class="btn">Save group</button></form>{% endif %}
+<table><tr><th>Ring</th><th>Group</th><th>Window</th><th>Devices</th><th>Compliant</th>{% if can_write %}<th></th>{% endif %}</tr>
+{% for g in pgroups %}<tr><td>{{g.ring}}</td><td>{{g.name}}<br><small class="muted">{{g.description or ''}}</small></td><td>{{g.maint_window or ''}}</td><td>{{g.stats.devices}}</td><td>{{ g.stats.pct ~ '%' if g.stats.pct is not none else '—' }}</td>
+{% if can_write %}<td><a class="btn sm sec" href="/netpatch?tab=groups&edit={{g.id}}">Edit</a> <form method="post" action="/netpatch/groups/{{g.id}}/plan" style="display:inline"><button class="btn sm">Plan upgrades</button></form> <form method="post" action="/netpatch/groups/{{g.id}}/delete" style="display:inline" onsubmit="return confirm('Delete this group? Devices are not changed.')"><button class="btn sm red">Delete</button></form></td>{% endif %}</tr>
+{% else %}<tr><td colspan="6" class="muted">No patch groups yet. Roll out Lab → Non-Prod → Prod-Secondary → Prod-Primary.</td></tr>{% endfor %}</table>
+{% elif tab == 'plans' %}
+<table><tr><th>Plan</th><th>Device</th><th>Current</th><th>Target</th><th>Status</th><th>Change</th><th>Updated</th></tr>
+{% for p in plans %}<tr><td><a href="/netpatch/plans/{{p.id}}">#{{p.id}}</a>{% if p.vendor == 'fortigate' %} <a class="btn sm sec" href="/netpatch/plans/{{p.id}}/fortigate">FortiGate upgrade</a>{% elif p.vendor in ('panos', 'panorama') %} <a class="btn sm sec" href="/netpatch/plans/{{p.id}}#panos-exec">PAN-OS execution</a>{% endif %}</td><td>{{p.aname or '?'}}</td><td>{{p.current_version or '—'}}</td><td>{{p.target_version}}</td><td><span class="pill">{{p.status|replace('_', ' ')}}</span>{% if p.blocked_reason %}<br><small class="muted">{{p.blocked_reason}}</small>{% endif %}</td>
+<td>{% if p.change_id %}<a href="/changes/{{p.change_id}}">#{{p.change_id}}</a>{% endif %}</td><td>{{p.updated or ''}}</td></tr>
+{% else %}<tr><td colspan="7" class="muted">No upgrade plans yet. Use Plan upgrade on the Overview tab or a patch group.</td></tr>{% endfor %}</table>
+{% else %}
+<p><a class="btn sm sec" href="/netpatch/report.csv?by=device">Per-device CSV</a> <a class="btn sm sec" href="/netpatch/report.csv?by=group">Per-group CSV</a> <a class="btn sm sec" href="/netpatch/report.csv?by=vendor">Per-vendor CSV</a> <a class="btn sm sec" href="/netpatch/report.json">Full JSON</a></p>
+<h3>By vendor</h3><table><tr><th>Vendor</th><th>Devices</th>{% for c in compliance_states %}<th>{{c}}</th>{% endfor %}</tr>{% for r in by_vendor %}<tr><td>{{r.vendor}}</td><td>{{r.devices}}</td>{% for c in compliance_states %}<td>{{r[c]}}</td>{% endfor %}</tr>{% endfor %}</table>
+<h3>By group</h3><table><tr><th>Group</th><th>Devices</th>{% for c in compliance_states %}<th>{{c}}</th>{% endfor %}</tr>{% for r in by_group %}<tr><td>{{r.group}}</td><td>{{r.devices}}</td>{% for c in compliance_states %}<td>{{r[c]}}</td>{% endfor %}</tr>{% endfor %}</table>
+{% endif %}
+{% endblock %}

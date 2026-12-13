@@ -1,0 +1,34 @@
+# MMIT_SOURCE mode=full_xml
+<!-- Sanitized PAN-OS-like running config excerpt for unit tests only -->
+<config>
+  <deviceconfig>
+    <system>
+      <login-banner>You are accessing a U.S. Government (USG) Information System (IS) that is provided for USG-authorized use only.</login-banner>
+      <idle-timeout>10</idle-timeout>
+      <service>
+        <disable-telnet>yes</disable-telnet>
+        <disable-http>yes</disable-http>
+      </service>
+      <ntp-servers>
+        <primary-ntp-server><ntp-server-address>10.0.0.10</ntp-server-address></primary-ntp-server>
+        <secondary-ntp-server><ntp-server-address>10.0.0.11</ntp-server-address></secondary-ntp-server>
+      </ntp-servers>
+      <syslog>
+        <server>
+          <entry name="siem"><server>10.0.0.20</server></entry>
+        </server>
+      </syslog>
+      <password-complexity>
+        <enabled>yes</enabled>
+        <minimum-length>12</minimum-length>
+        <minimum-uppercase-letters>1</minimum-uppercase-letters>
+        <minimum-lowercase-letters>1</minimum-lowercase-letters>
+        <minimum-numeric-letters>1</minimum-numeric-letters>
+        <minimum-special-characters>1</minimum-special-characters>
+        <password-history-count>24</password-history-count>
+      </password-complexity>
+      <permitted-ip><entry name="mgmt"><ip>10.0.0.0/24</ip></entry></permitted-ip>
+      <fips-mode>enabled</fips-mode>
+    </system>
+  </deviceconfig>
+</config>

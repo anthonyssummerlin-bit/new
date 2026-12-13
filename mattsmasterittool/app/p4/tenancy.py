@@ -45,7 +45,9 @@ ORG_TABLES = ["assets", "tickets", "changes", "grc_systems", "vault_creds", "vs_
               # entitlements/vendor_cases are scoped through asset_id.
               "vendors",
               # On-call: NULL = unowned MSP roster (global admin only). overrides/page_log scoped via parent.
-              "oncall_schedules", "esc_policies", "pages", "ipsec_tunnels", "patch_groups"]
+              "oncall_schedules", "esc_policies", "pages", "ipsec_tunnels", "patch_groups",
+              # Network-device patching: org-owned; members / audit / managers are scoped through their parent rows.
+              "network_patch_baselines", "network_patch_groups", "network_patch_plans"]
 # Shared facility: NULL org_id is VISIBLE to tenants (structure only). Other NULL-org tables stay hidden.
 SHARED_FACILITY_TABLES = frozenset({
     "dcim_sites", "dcim_rooms", "dcim_rows", "dcim_racks", "dcim_circuits", "dcim_pdus",

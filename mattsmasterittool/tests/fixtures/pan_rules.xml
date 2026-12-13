@@ -1,0 +1,13 @@
+<config><devices><entry name="localhost.localdomain"><vsys><entry name="vsys1">
+<address><entry name="web-net"><ip-netmask>10.1.1.0/24</ip-netmask></entry><entry name="web1"><ip-netmask>10.1.1.10</ip-netmask></entry><entry name="db1"><ip-netmask>10.2.2.5/32</ip-netmask></entry></address>
+<address-group><entry name="webs"><static><member>web1</member></static></entry></address-group>
+<service><entry name="tcp-8443"><protocol><tcp><port>8443</port></tcp></protocol></entry></service>
+<rulebase><security><rules>
+<entry name="allow-web"><from><member>untrust</member></from><to><member>dmz</member></to><source><member>any</member></source><destination><member>web-net</member></destination><service><member>service-https</member></service><application><member>any</member></application><action>allow</action></entry>
+<entry name="block-web1"><from><member>untrust</member></from><to><member>dmz</member></to><source><member>any</member></source><destination><member>webs</member></destination><service><member>service-https</member></service><application><member>any</member></application><action>deny</action></entry>
+<entry name="allow-web1-dup"><from><member>untrust</member></from><to><member>dmz</member></to><source><member>any</member></source><destination><member>web1</member></destination><service><member>service-https</member></service><application><member>any</member></application><action>allow</action></entry>
+<entry name="db-any"><from><member>trust</member></from><to><member>db</member></to><source><member>any</member></source><destination><member>db1</member></destination><service><member>any</member></service><application><member>any</member></application><action>allow</action></entry>
+<entry name="old-rule"><from><member>trust</member></from><to><member>dmz</member></to><source><member>10.9.0.0/16</member></source><destination><member>web1</member></destination><service><member>tcp-8443</member></service><application><member>any</member></application><action>allow</action><disabled>yes</disabled></entry>
+<entry name="temp-vendor"><from><member>trust</member></from><to><member>dmz</member></to><source><member>10.9.0.5</member></source><destination><member>web1</member></destination><service><member>tcp-8443</member></service><application><member>any</member></application><action>allow</action></entry>
+<entry name="any-any"><from><member>any</member></from><to><member>any</member></to><source><member>any</member></source><destination><member>any</member></destination><service><member>any</member></service><application><member>any</member></application><action>allow</action></entry>
+</rules></security></rulebase></entry></vsys></entry></devices></config>

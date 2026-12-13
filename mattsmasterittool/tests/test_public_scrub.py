@@ -1,4 +1,4 @@
-"""0.35.0-beta.2 public scrub audit: no maintainer last name, customer / agency / org names, lab locations or private
+"""0.35.0-beta.3 public scrub audit: no maintainer last name, customer / agency / org names, lab locations or private
 192.168.x.x lab IPs anywhere in the tracked tree (code, templates, installers, docs, README, CHANGELOG, tests).
 Also checks the beta version, the public Get-the-latest-version link and that no tracked screenshot is shipped."""
 import sys, pathlib
@@ -12,6 +12,6 @@ assert not [f for f in tracked_files() if f.endswith((".png", ".jpg"))  and f.st
 print("PASS no stale docs screenshots tracked")
 sys.path.insert(0, str(ROOT))
 from app import meta
-assert meta.APP_VERSION == "0.35.0-beta.2" == (ROOT / "VERSION").read_text().strip()
+assert meta.APP_VERSION == "0.35.0-beta.3" == (ROOT / "VERSION").read_text().strip()
 assert meta.LATEST_URL == "https://github.com/firehuge/network-tools/tree/main/mattsmasterittool"
-print("PASS version 0.35.0-beta.2 + public Get the latest version link")
+print("PASS version 0.35.0-beta.3 + public Get the latest version link")
